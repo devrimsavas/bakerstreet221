@@ -26,7 +26,7 @@ export const SHEAR = 40;
 /** Extra logical cells drawn around the playable map (woods). */
 export const MARGIN = 4;
 /** What surrounds the playable map: the rest of London, or the old woods. */
-const OUTSKIRTS: 'city' | 'woods' = 'city';
+const OUTSKIRTS: 'city' | 'woods' = 'woods';
 
 /** Blocks of the street grid continued beyond the map, for the city outskirts. */
 function outskirtBlocks(): { x0: number; y0: number; seed: number; low: boolean }[] {
@@ -305,6 +305,7 @@ function buildScene(a: Assets): Placed[] {
   }
 
   // Woods around the map, filling the whole visible world.
+  const firstWood = s.items.length;
   let n = 0;
   for (let v = -MARGIN + 0.4; v < MAP_H + MARGIN + 0.4; v += 0.85) {
     const uMin = (v * SHEAR - OX) / CW - 1;
@@ -327,6 +328,8 @@ function buildScene(a: Assets): Placed[] {
       else s.tree(u + du, v + dv, n);
     }
   }
+  // Muted, so the woods frame the city without shouting green.
+  for (const p of s.items.slice(firstWood)) p.dim = true;
   return s.items;
 }
 
@@ -344,6 +347,22 @@ function mute(img: HTMLImageElement): HTMLCanvasElement {
     g.filter = 'saturate(0.55) brightness(0.9)';
     g.drawImage(img, 0, 0);
     muted.set(img, c);
+  }
+  return c;
+}
+
+/** Darker, duller copy of a sprite for the outskirts, made once (a per-frame filter is too slow). */
+const dimCache = new Map<CanvasImageSource, HTMLCanvasElement>();
+function dimmed(img: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement {
+  let c = dimCache.get(img);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.filter = 'brightness(0.8) saturate(0.5)';
+    g.drawImage(img, 0, 0);
+    dimCache.set(img, c);
   }
   return c;
 }
@@ -901,17 +920,16 @@ export class Renderer {
       if (hides) alpha = 0.5;
     }
     ctx.globalAlpha = alpha;
-    if (p.dim) ctx.filter = 'brightness(0.62) saturate(0.55)';
+    const img = p.dim ? dimmed(p.img) : p.img;
     if (p.flip) {
       ctx.save();
       ctx.translate(x + p.w, y);
       ctx.scale(-1, 1);
-      ctx.drawImage(p.img, 0, 0, p.w, p.h);
+      ctx.drawImage(img, 0, 0, p.w, p.h);
       ctx.restore();
     } else {
-      ctx.drawImage(p.img, x, y, p.w, p.h);
+      ctx.drawImage(img, x, y, p.w, p.h);
     }
-    ctx.filter = 'none';
     ctx.globalAlpha = 1;
     if (p.location && state.locks[p.location] !== undefined) {
       const owner = state.players[state.locks[p.location]!]!;
