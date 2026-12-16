@@ -29,8 +29,8 @@ export const MARGIN = 4;
 const OUTSKIRTS: 'city' | 'woods' = 'city';
 
 /** Blocks of the street grid continued beyond the map, for the city outskirts. */
-function outskirtBlocks(): { x0: number; y0: number; seed: number }[] {
-  const out: { x0: number; y0: number; seed: number }[] = [];
+function outskirtBlocks(): { x0: number; y0: number; seed: number; low: boolean }[] {
+  const out: { x0: number; y0: number; seed: number; low: boolean }[] = [];
   for (let r = -3; r <= 7; r++)
     for (let c = -3; c <= 6; c++) {
       const inside = r >= 0 && r < BLOCKS.length && c >= 0 && c < BLOCKS[0]!.length;
@@ -38,7 +38,8 @@ function outskirtBlocks(): { x0: number; y0: number; seed: number }[] {
       const y0 = r * ROW_STEP + 1;
       // Only blocks whose whole frontage sits inside the drawn world.
       if (y0 < -MARGIN || y0 + BLOCK_H > MAP_H + MARGIN - 0.3) continue;
-      out.push({ x0: c * COL_STEP + 1, y0: r * ROW_STEP + 1, seed: 1000 + (r + 3) * 20 + c + 4 });
+      // The row just south of the map stays low: tall houses there would stand over the bottom street.
+      out.push({ x0: c * COL_STEP + 1, y0: r * ROW_STEP + 1, seed: 1000 + (r + 3) * 20 + c + 4, low: r === BLOCKS.length });
     }
   return out;
 }
@@ -289,7 +290,7 @@ function buildScene(a: Assets): Placed[] {
       const front = b.y0 + BLOCK_H - 0.22;
       let u = b.x0 + 0.1;
       let k = 0;
-      while (true) {
+      while (!b.low) {
         const f = fillers[Math.floor(rand(b.seed, k, 31) * fillers.length)]!;
         const fw = ((s.a.buildings[f].width * BUILDING_SCALE) / CW) * 0.8;
         if (u + fw > b.x0 + BLOCK_W + 0.1) break;
@@ -370,7 +371,7 @@ function buildGround(a: Assets): HTMLCanvasElement {
     for (const b of outskirtBlocks()) {
       g.fillStyle = tex('slabs', 2.2);
       g.fillRect(b.x0, b.y0, BLOCK_W, BLOCK_H);
-      g.fillStyle = tex(rand(b.seed, 35) > 0.5 ? 'dirt' : 'slabs', 1.8);
+      g.fillStyle = tex(!b.low && rand(b.seed, 35) > 0.5 ? 'dirt' : 'slabs', 1.8);
       g.fillRect(b.x0 + 0.3, b.y0 + 0.24, BLOCK_W - 0.6, BLOCK_H - 0.9);
     }
     g.fillStyle = 'rgba(18,14,10,0.42)';
