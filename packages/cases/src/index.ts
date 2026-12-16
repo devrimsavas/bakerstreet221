@@ -40,6 +40,11 @@ import { reportersList } from './book2/07-reporters-list';
 import { kingsfieldRuby } from './book2/08-kingsfield-ruby';
 import { mummysCurse } from './book2/09-mummys-curse';
 import { barbecuedBaker } from './book2/10-barbecued-baker';
+import { dashingPsychiatrist } from './book2/11-dashing-psychiatrist';
+import { headlessHorseman } from './book2/12-headless-horseman';
+import { killerInKilts } from './book2/13-killer-in-kilts';
+import { staggeringCowboy } from './book2/14-staggering-cowboy';
+import { disappearingDoctor } from './book2/15-disappearing-doctor';
 import type { Case } from './types';
 
 export const CASES: Case[] = [
@@ -51,6 +56,7 @@ export const CASES: Case[] = [
   randomMurders, moriartysChallenge, doctorsLastLament, mysteriousMurder, murderedStockbroker,
   murderedBanker, kidnappedInfant, lockedChamber, murderedPrankster, murderedDruggist,
   lucklessMariner, reportersList, kingsfieldRuby, mummysCurse, barbecuedBaker,
+  dashingPsychiatrist, headlessHorseman, killerInKilts, staggeringCowboy, disappearingDoctor,
 ];
 
 export function solutionOf(c: Case): Record<string, string> {
