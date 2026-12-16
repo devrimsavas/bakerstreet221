@@ -150,13 +150,16 @@ export function toggleSfx(): boolean {
   sfxOn = !sfxOn;
   save('bs221.sfx', sfxOn);
   unlockAudio();
+  if (sfxOn) sfx.click(); // audible confirmation that effects are back on
   return sfxOn;
 }
 
 // ---------------------------------------------------------------- synthesis
 
 function out(): { c: AudioContext; dest: AudioNode } | null {
-  if (!sfxOn || !ctx || ctx.state !== 'running') return null;
+  if (!sfxOn || !ctx) return null;
+  // Browsers may suspend the context (tab in background, long silence); wake it rather than drop the sound.
+  if (ctx.state !== 'running') void ctx.resume();
   return { c: ctx, dest: ctx.destination };
 }
 
