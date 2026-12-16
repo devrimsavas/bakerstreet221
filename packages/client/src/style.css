@@ -248,3 +248,16 @@ button:disabled { opacity: 0.4; cursor: default; }
 .help-sec p { font-family: var(--serif); font-size: 18px; line-height: 1.4; margin: 0; color: #2a1a0c; }
 .help-box > button.start { display: block; margin: 18px auto 0; }
 #hud .clues, #hud .name { white-space: nowrap; }
+
+/* Seats and difficulty on the setup screen */
+.char .seat { font-family: var(--caps); font-size: 15px; letter-spacing: 0.04em; color: #c8b48a; }
+.char.seat-human .seat { color: var(--gold); }
+.char.seat-ai .seat { color: #9fc3d8; }
+.char.seat-off { opacity: 0.45; }
+.difficulty { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.difficulty .label { font-family: var(--serif); color: #e8dcc0; font-size: 18px; margin-right: 6px; }
+.difficulty .diff { background: transparent; color: var(--gold); border: 1px solid var(--gold); box-shadow: none; font-size: 17px; padding: 3px 14px; }
+.difficulty .diff.on { background: linear-gradient(#ecd08a, #c8a04e); color: #241606; }
+.diff-blurb { font-family: var(--serif); font-style: italic; color: #c8b48a; font-size: 16px; margin: 6px 0 10px; min-height: 1.3em; }
+.start:disabled { opacity: 0.4; cursor: not-allowed; }
+#hud .thinking { font-family: var(--serif); font-style: italic; color: #e8dcc0; font-size: 18px; align-self: center; padding: 0 10px; }

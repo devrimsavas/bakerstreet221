@@ -19,7 +19,7 @@ import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Asset
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import '@fontsource/im-fell-english-sc/400.css';
-import { CASES, rating, solutionOf, validateCase, type Case, type ClueLocation } from '@bakerstreet/cases';
+import { AiPlanner, CASES, DIFFICULTIES, rating, solutionOf, validateCase, type Case, type ClueLocation, type Difficulty } from '@bakerstreet/cases';
 import { rollDieAnimation, dieFace } from './dice';
 import { drawStreetMap } from './streetmap';
 import { INITIALS, project, Renderer, WORLD_H, WORLD_W, type Figure, type View } from './render';
@@ -48,6 +48,28 @@ let busy = false;
 /** Action chosen in an overlay while the previous action was still playing. */
 let queued: Action | null = null;
 let lastRoll: number | null = null;
+let planner: AiPlanner | null = null;
+let aiDifficulty: Difficulty = 'sergeant';
+try { aiDifficulty = (localStorage.getItem('bs221.ai') as Difficulty) || 'sergeant'; } catch { /* storage unavailable */ }
+let aiRunning = false;
+
+const isAi = (player: number) => state?.players[player]?.controller === 'ai';
+const aiTurn = () => !!state && state.phase.kind !== 'over' && isAi(state.current);
+
+/** Plays the computer detectives' turns, one action at a time, at a pace a person can follow. */
+async function runAi() {
+  if (aiRunning || !planner) return;
+  aiRunning = true;
+  try {
+    while (aiTurn() && planner) {
+      const ph = state!.phase.kind;
+      await sleep(ph === 'move' ? 140 : ph === 'roll' ? 450 : 650);
+      await doAction(planner.next(state!, aiDifficulty));
+    }
+  } finally {
+    aiRunning = false;
+  }
+}
 const log: string[] = [];
 const view: View = { camX: 0, camY: 0, zoom: 1, time: 0, reachable: new Set(), path: [] };
 
@@ -182,7 +204,7 @@ async function doAction(action: Action) {
   }
   updateReachable();
   renderHud();
-  if (state.phase.kind === 'solve') {
+  if (state.phase.kind === 'solve' && !aiTurn()) {
     const answers = await showSolveForm();
     queued = { type: 'solve', answers };
   }
@@ -191,6 +213,7 @@ async function doAction(action: Action) {
     queued = null;
     await doAction(next);
   }
+  if (aiTurn()) void runAi();
 }
 
 let scene: { location: LocationId; lines: string[] } | null = null;
@@ -215,6 +238,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         addLog(`${name(e.player)} slipped into ${placeName(e.location)}!`);
         break;
       case 'usedKey':
+        if (isAi(e.player)) break;
         sceneLine(e.location === 'tunnel' ? 'You unlock the manhole with your key.' : 'You use your key to get in.');
         break;
       case 'tunnel':
@@ -223,12 +247,20 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         break;
       case 'cab':
         sfx.cab();
+        if (isAi(e.player)) {
+          addLog(`${name(e.player)} took a cab to ${placeName(e.to)}.`);
+          break;
+        }
         sceneLine(`The cab rattles off to ${placeName(e.to)}.`);
         await showScene();
         scene = null;
         break;
       case 'entered':
         sfx.door();
+        if (isAi(e.player)) {
+          addLog(`${name(e.player)} entered ${placeName(e.location)}.`);
+          break;
+        }
         if (scene && scene.location !== e.location) await showScene();
         scene = { location: e.location, lines: scene?.location === e.location ? scene.lines : [] };
         addLog(`${name(e.player)} entered ${placeName(e.location)}.`);
@@ -239,6 +271,10 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         const text = clueText(e.location, e.index);
         sfx.clue();
         notebooks[e.player]!.push({ location: e.location, text });
+        if (isAi(e.player)) {
+          addLog(`${name(e.player)} found a clue at ${placeName(e.location)}.`);
+          break;
+        }
         sceneLine(text);
         break;
       }
@@ -251,23 +287,27 @@ async function playEvents(events: GameEvent[], prev: GameState) {
       case 'solveFailed':
         sfx.failed();
         scene = null;
-        flash('Wrong! Lestrade takes back the badge.');
+        flash(isAi(e.player) ? `${name(e.player)} was wrong and lost the badge!` : 'Wrong! Lestrade takes back the badge.');
         addLog(`${name(e.player)} presented a wrong solution and lost the badge.`);
         await sleep(1200);
         break;
       case 'gotBadge':
         sfx.item();
+        if (isAi(e.player)) { addLog(`${name(e.player)} collected a badge.`); break; }
         sceneLine('Lestrade hands you a detective badge.');
         break;
       case 'gotKey':
         sfx.item();
+        if (isAi(e.player)) { addLog(`${name(e.player)} had a key cut.`); break; }
         sceneLine('The locksmith cuts you a new key.');
         break;
       case 'locked':
         sfx.lock();
+        if (isAi(e.player)) { addLog(`${name(e.player)} locked ${placeName(e.location)}!`); flash(`${name(e.player)} locked ${placeName(e.location)}`); break; }
         sceneLine(`You lock ${placeName(e.location)} with your badge.`);
         break;
       case 'readyToSolve':
+        if (isAi(e.player)) { addLog(`${name(e.player)} is presenting a solution...`); break; }
         sceneLine('You hold a Scotland Yard badge. Will you present your solution? A wrong answer costs the badge.');
         break;
       case 'turnEnded':
@@ -381,9 +421,9 @@ async function turnBanner(player: number) {
   const b = el('div', 'turn-banner');
   const img = el('img', 'portrait');
   img.src = portraitUrl(p.character);
-  b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', 'it is your move'));
+  b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', p.controller === 'ai' ? 'is on the case' : 'it is your move'));
   ui.appendChild(b);
-  await sleep(1300);
+  await sleep(p.controller === 'ai' ? 650 : 1300);
   b.classList.add('leave');
   await sleep(300);
   b.remove();
@@ -465,9 +505,10 @@ function renderHud() {
     b.onclick = () => void doAction(a);
     buttons.appendChild(b);
   };
-  if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
-  if (legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
-  if (legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
+  if (aiTurn()) buttons.appendChild(el('div', 'thinking', `${p.name} is thinking\u2026`));
+  else if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
+  if (!aiTurn() && legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
+  if (!aiTurn() && legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
   const crt = el('button', 'ghost', crtOn ? 'CRT on  [C]' : 'CRT off  [C]');
   crt.onclick = toggleCrt;
   const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
@@ -478,7 +519,7 @@ function renderHud() {
   mus.onclick = () => { toggleMusic(); renderHud(); };
   const fx = el('button', 'ghost', audioState.sfx ? 'Effects on  [E]' : 'Effects off  [E]');
   fx.onclick = () => { toggleSfx(); renderHud(); };
-  buttons.appendChild(nb);
+  if (!aiTurn()) buttons.appendChild(nb);
   buttons.appendChild(map);
   buttons.appendChild(crt);
   buttons.appendChild(mus);
@@ -625,7 +666,7 @@ function showVerdict(player: number): Promise<void> {
 function toggleNotebook() {
   const open = document.querySelector('.overlay.notebook');
   if (open) { open.remove(); return; }
-  if (!state || !activeCase || document.querySelector('.overlay')) return;
+  if (!state || !activeCase || document.querySelector('.overlay') || aiTurn()) return;
   const o = overlay('paper-screen notebook');
   const box = el('div', 'paper');
   box.append(el('p', 'sub', `${current().name}\u2019s notebook`), el('h1', '', activeCase.title));
@@ -786,39 +827,71 @@ function showHelp(which: 'how' | 'about') {
 
 // ---------------------------------------------------------------- setup
 
+type Seat = 'human' | 'ai' | 'off';
+const SEAT_LABEL: Record<Seat, string> = { human: 'You', ai: 'Computer', off: 'Not playing' };
+
 function showSetup() {
   const o = overlay('setup');
   o.style.backgroundImage = `url(${TITLE_URL})`;
   const box = el('div', 'setup-box');
   box.appendChild(el('h1', '', '221B Baker Street'));
-  box.appendChild(el('p', '', 'Choose the detectives who will play (hot seat).'));
-  const chosen = new Set<CharacterId>(['holmes']);
+  box.appendChild(el('p', '', 'Click a detective to choose who plays them: you, the computer, or nobody.'));
+  const seats: Record<CharacterId, Seat> = { holmes: 'human', watson: 'ai', lestrade: 'ai', adler: 'ai' };
   const grid = el('div', 'chars');
+  const startBtn = el('button', 'start', 'Start');
+  const refresh = () => {
+    const humans = CHARACTERS.filter((c) => seats[c] === 'human').length;
+    startBtn.disabled = humans === 0;
+    startBtn.title = humans === 0 ? 'At least one detective must be played by a person.' : '';
+  };
   for (const c of CHARACTERS) {
     const card = el('button', 'char');
     const img = el('img', '');
     img.src = portraitUrl(c);
-    card.append(img, el('span', '', NAMES[c]));
-    const sync = () => card.classList.toggle('on', chosen.has(c));
+    const tag = el('span', 'seat');
+    card.append(img, el('span', '', NAMES[c]), tag);
+    const sync = () => {
+      card.className = `char seat-${seats[c]}${seats[c] !== 'off' ? ' on' : ''}`;
+      tag.textContent = SEAT_LABEL[seats[c]];
+    };
     card.onclick = () => {
-      if (chosen.has(c) && chosen.size > 1) chosen.delete(c);
-      else chosen.add(c);
+      const order: Seat[] = ['human', 'ai', 'off'];
+      seats[c] = order[(order.indexOf(seats[c]) + 1) % order.length]!;
       sync();
+      refresh();
     };
     sync();
     grid.appendChild(card);
   }
-  const start = el('button', 'start', 'Start');
-  start.onclick = () => {
+  const diffRow = el('div', 'difficulty');
+  diffRow.appendChild(el('span', 'label', 'Computer detectives:'));
+  const blurb = el('p', 'diff-blurb', DIFFICULTIES.find((d) => d.id === aiDifficulty)?.blurb ?? '');
+  const diffBtns: HTMLButtonElement[] = [];
+  for (const d of DIFFICULTIES) {
+    const b = el('button', d.id === aiDifficulty ? 'diff on' : 'diff', d.name);
+    b.title = d.blurb;
+    b.onclick = () => {
+      aiDifficulty = d.id;
+      try { localStorage.setItem('bs221.ai', d.id); } catch { /* ignore */ }
+      diffBtns.forEach((x, k) => x.classList.toggle('on', DIFFICULTIES[k]!.id === d.id));
+      blurb.textContent = d.blurb;
+    };
+    diffBtns.push(b);
+    diffRow.appendChild(b);
+  }
+  startBtn.onclick = () => {
+    const chosen = CHARACTERS.filter((c) => seats[c] !== 'off');
+    if (!chosen.some((c) => seats[c] === 'human')) return;
     o.remove();
-    const players = CHARACTERS.filter((c) => chosen.has(c)).map((c) => ({
+    const players = chosen.map((c) => ({
       name: NAMES[c],
       character: c,
-      controller: 'human' as const,
+      controller: seats[c] === 'ai' ? ('ai' as const) : ('human' as const),
     }));
     void chooseCase().then(async (c) => {
       activeCase = c;
       caseMin = validateCase(c).minLocations;
+      planner = new AiPlanner(c, Math.random);
       await showIntro(c);
       notebooks = players.map(() => []);
       state = createGame({ players, solution: solutionOf(c) }, (Date.now() & 0x7fffffff) | 0);
@@ -828,9 +901,11 @@ function showSetup() {
       renderHud();
       setMood('game');
       await turnBanner(0);
+      if (aiTurn()) void runAi();
     });
   };
-  box.append(grid, start);
+  refresh();
+  box.append(grid, diffRow, blurb, startBtn);
   o.appendChild(box);
 }
 
@@ -861,7 +936,7 @@ document.addEventListener('keydown', (ev) => {
     renderHud();
     return;
   }
-  if (!state || busy || document.querySelector('.overlay')) return;
+  if (!state || busy || aiTurn() || document.querySelector('.overlay')) return;
   const dir = KEY_DIR[ev.key];
   if (dir) {
     ev.preventDefault();
