@@ -137,6 +137,7 @@ export function setSound(on: boolean) {
   save('bs221.music', on);
   save('bs221.sfx', on);
   unlockAudio();
+  syncRain();
 }
 
 export function toggleMusic(): boolean {
@@ -151,6 +152,7 @@ export function toggleSfx(): boolean {
   save('bs221.sfx', sfxOn);
   unlockAudio();
   if (sfxOn) sfx.click(); // audible confirmation that effects are back on
+  syncRain();
   return sfxOn;
 }
 
@@ -261,3 +263,46 @@ export const sfx = {
     noise(0.03, 0.12, 0, 3000, 6);
   },
 };
+
+// ---------------------------------------------------------------- rain
+
+let rainWanted = false;
+let rainNodes: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+
+/** A steady patter of rain, synthesised from filtered noise. Follows the effects switch. */
+export function setRain(on: boolean) {
+  rainWanted = on;
+  syncRain();
+}
+
+function syncRain() {
+  const want = rainWanted && sfxOn && !!ctx;
+  if (want && !rainNodes && ctx) {
+    const len = ctx.sampleRate * 3;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.02 ? 1 : 0.35);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 6000;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.linearRampToValueAtTime(0.07, ctx.currentTime + 2);
+    src.connect(hp).connect(lp).connect(gain).connect(ctx.destination);
+    src.start();
+    rainNodes = { src, gain };
+  } else if (!want && rainNodes && ctx) {
+    const { src, gain } = rainNodes;
+    gain.gain.cancelScheduledValues(ctx.currentTime);
+    gain.gain.setValueAtTime(gain.gain.value, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.5);
+    src.stop(ctx.currentTime + 1.6);
+    rainNodes = null;
+  }
+}

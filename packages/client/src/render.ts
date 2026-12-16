@@ -84,6 +84,9 @@ export interface View {
   time: number;
   reachable: Set<string>;
   path: Cell[];
+  /** Atmosphere: drifting fog, rain, and night with lit gas lamps. */
+  weather?: 'clear' | 'fog' | 'rain';
+  night?: boolean;
 }
 
 export const INITIALS: Record<CharacterId, string> = { holmes: 'SH', watson: 'JW', lestrade: 'LS', adler: 'IA' };
@@ -92,6 +95,7 @@ export const INITIALS: Record<CharacterId, string> = { holmes: 'SH', watson: 'JW
 
 interface Placed {
   kind: 'building' | 'decor';
+  id?: DecorId;
   img: HTMLImageElement;
   /** Bottom-centre anchor in logical units. */
   u: number;
@@ -121,7 +125,7 @@ class SceneBuilder {
     const img = this.a.decor[id];
     const h = opts.h ?? DECOR_H[id];
     const w = (img.width / img.height) * h;
-    this.items.push({ kind: 'decor', img, u, v, w, h, flip: opts.flip });
+    this.items.push({ kind: 'decor', id, img, u, v, w, h, flip: opts.flip });
   }
 
   /** Places a building with its facade centred on logical u; returns its u-extent. */
@@ -502,6 +506,145 @@ export class Renderer {
     }
     list.sort((p, q) => p.key - q.key).forEach((d) => d.draw());
     this.grade(ctx);
+    if (view.night) this.drawNight(ctx, view, figures);
+    if (view.weather === 'fog') this.drawFog(ctx, view);
+    if (view.weather === 'rain') this.drawRain(ctx, view);
+  }
+
+  // ---------------------------------------------------------------- atmosphere
+
+  private lamps: { u: number; v: number; h: number }[] | null = null;
+
+  /** Night: the city sinks into blue dark and every gas lamp throws a warm pool of light. */
+  private drawNight(ctx: CanvasRenderingContext2D, view: View, figures: Figure[]) {
+    const { width: w, height: h } = ctx.canvas;
+    this.lamps ??= this.scene
+      .filter((p) => p.id === 'lamp' || p.id === 'lamp_double' || p.id === 'river_lamp')
+      .map((p) => ({ u: p.u, v: p.v, h: p.h }));
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgb(70,78,120)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'lighter';
+    const flicker = (i: number) => 0.92 + 0.08 * Math.sin(view.time / 180 + i * 2.3) * Math.sin(view.time / 67 + i);
+    this.lamps.forEach((l, i) => {
+      const base = project(l.u, l.v);
+      const sx = (base.x - view.camX) * view.zoom;
+      const sy = (base.y - view.camY) * view.zoom;
+      const r = 150 * view.zoom;
+      if (sx < -r || sy < -r * 2 || sx > w + r || sy > h + r) return;
+      const k = flicker(i);
+      // Pool of light on the cobbles.
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+      g.addColorStop(0, `rgba(255,170,70,${0.38 * k})`);
+      g.addColorStop(0.5, `rgba(200,110,40,${0.14 * k})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, r, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // The flame itself, at the top of the post.
+      const fy = sy - l.h * 0.92 * view.zoom;
+      const f = ctx.createRadialGradient(sx, fy, 0, sx, fy, 34 * view.zoom);
+      f.addColorStop(0, `rgba(255,220,150,${0.9 * k})`);
+      f.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = f;
+      ctx.fillRect(sx - 40 * view.zoom, fy - 40 * view.zoom, 80 * view.zoom, 80 * view.zoom);
+    });
+    // Each detective carries a lantern; the one whose turn it is shines brightest.
+    for (const f of figures) {
+      const p = project(f.u + 0.5, f.v + 0.6);
+      const sx = (p.x - view.camX) * view.zoom;
+      const sy = (p.y - 30 - view.camY) * view.zoom;
+      const r = (f.active ? 120 : 55) * view.zoom;
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+      g.addColorStop(0, `rgba(255,190,110,${f.active ? 0.42 : 0.2})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(sx - r, sy - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  private fogTex: HTMLCanvasElement | null = null;
+
+  /** A soft, tileable cloud texture, made once. */
+  private makeFog(): HTMLCanvasElement {
+    const S = 512;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d')!;
+    for (let i = 0; i < 34; i++) {
+      const x = rand(i, 1) * S;
+      const y = rand(i, 2) * S;
+      const r = 60 + rand(i, 3) * 130;
+      const a = 0.08 + rand(i, 4) * 0.16;
+      // Draw each puff wrapped round all edges so the texture tiles without seams.
+      for (const dx of [-S, 0, S])
+        for (const dy of [-S, 0, S]) {
+          const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+          gr.addColorStop(0, `rgba(215,215,205,${a})`);
+          gr.addColorStop(1, 'rgba(215,215,205,0)');
+          g.fillStyle = gr;
+          g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+        }
+    }
+    return c;
+  }
+
+  /** London particular: two layers of fog drifting at different speeds. */
+  private drawFog(ctx: CanvasRenderingContext2D, view: View) {
+    const { width: w, height: h } = ctx.canvas;
+    this.fogTex ??= this.makeFog();
+    const tex = this.fogTex;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const layer = (scale: number, speed: number, alpha: number, parallax: number) => {
+      // Stretched sideways so the fog lies in banks rather than round puffs.
+      const sw = 512 * scale * 1.9;
+      const sh = 512 * scale;
+      const ox = -((view.time * speed + view.camX * view.zoom * parallax) % sw) - sw;
+      const oy = -((view.time * speed * 0.15 + view.camY * view.zoom * parallax) % sh) - sh;
+      ctx.globalAlpha = alpha;
+      for (let x = ox; x < w; x += sw) for (let y = oy; y < h; y += sh) ctx.drawImage(tex, x, y, sw, sh);
+    };
+    layer(1.6, 0.018, 1, 0.5);
+    layer(2.6, 0.03, 0.85, 0.85);
+    ctx.globalAlpha = 1;
+    // Fog thickens with distance at the top of the view.
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, 'rgba(190,190,182,0.2)');
+    g.addColorStop(0.6, 'rgba(190,190,182,0.03)');
+    g.addColorStop(1, 'rgba(190,190,182,0.08)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  /** Rain: a cold wet tint and slanting streaks. */
+  private drawRain(ctx: CanvasRenderingContext2D, view: View) {
+    const { width: w, height: h } = ctx.canvas;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgb(175,185,205)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    const n = Math.round((w * h) / 5500);
+    const len = h * 0.035;
+    ctx.strokeStyle = 'rgba(205,215,235,0.45)';
+    ctx.lineWidth = Math.max(1, w / 1600);
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const speed = 0.9 + rand(i, 11) * 0.6;
+      const x = (rand(i, 12) * (w + 200) + view.time * 0.25 * speed) % (w + 200) - 100;
+      const y = (rand(i, 13) * (h + len) + view.time * 1.1 * speed) % (h + len) - len;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - len * 0.25, y + len);
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Warm gaslit evening grade and a soft vignette over the whole view. */

@@ -1,4 +1,4 @@
-import { audioDebug, audioState, setMood, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
+import { audioDebug, audioState, setMood, setRain, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
 import {
   applyAction,
   createGame,
@@ -63,7 +63,8 @@ try { aiSpeed = (localStorage.getItem('bs221.aispeed') as AiSpeed) || 'normal'; 
 function cycleAiSpeed() {
   aiSpeed = AI_SPEEDS[(AI_SPEEDS.indexOf(aiSpeed) + 1) % AI_SPEEDS.length]!;
   try { localStorage.setItem('bs221.aispeed', aiSpeed); } catch { /* ignore */ }
-  renderHud();
+  notice(`Computer pace: ${AI_SPEED_NAME[aiSpeed]}`);
+  refreshSettings();
 }
 const hasAi = () => !!state && state.players.some((p) => p.controller === 'ai');
 
@@ -139,6 +140,7 @@ async function resumeGame(save: SaveGame) {
   updateReachable();
   renderHud();
   setMood('game');
+  applyAtmosphere();
   await turnBanner(state.current);
   if (state.phase.kind === 'roll' || state.phase.kind === 'over') saveGame();
   if (aiTurn()) void runAi();
@@ -523,21 +525,138 @@ async function turnBanner(player: number) {
 
 // ---------------------------------------------------------------- CRT effect
 
-let crtOn = false;
-try { crtOn = localStorage.getItem('bs221.crt') === '1'; } catch { /* storage unavailable */ }
-function applyCrt() {
-  document.body.classList.toggle('crt', crtOn);
-  try { localStorage.setItem('bs221.crt', crtOn ? '1' : '0'); } catch { /* ignore */ }
+type ScreenMode = 'off' | 'crt' | 'sepia' | 'ega';
+type Weather = 'clear' | 'fog' | 'rain';
+const SCREEN_MODES: ScreenMode[] = ['off', 'crt', 'sepia', 'ega'];
+const SCREEN_NAME: Record<ScreenMode, string> = { off: 'Plain', crt: 'CRT', sepia: 'Sepia', ega: 'EGA' };
+const WEATHERS: Weather[] = ['clear', 'fog', 'rain'];
+const WEATHER_NAME: Record<Weather, string> = { clear: 'Clear', fog: 'Fog', rain: 'Rain' };
+
+function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  try {
+    const v = localStorage.getItem(key) as T | null;
+    return v && allowed.includes(v) ? v : fallback;
+  } catch {
+    return fallback;
+  }
 }
-function toggleCrt() {
-  crtOn = !crtOn;
-  applyCrt();
-  renderHud();
+function store(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
+
+// Older saves stored the CRT switch on its own.
+let screenMode: ScreenMode = stored('bs221.screen', SCREEN_MODES, (() => { try { return localStorage.getItem('bs221.crt') === '1' ? 'crt' : 'off'; } catch { return 'off'; } })());
+let weather: Weather = stored('bs221.weather', WEATHERS, 'clear');
+let night = stored('bs221.night', ['on', 'off'] as const, 'off') === 'on';
+
+function applyScreen() {
+  for (const m of SCREEN_MODES) document.body.classList.toggle(m === 'crt' ? 'crt' : `fx-${m}`, screenMode === m);
+  store('bs221.screen', screenMode);
+}
+function applyAtmosphere() {
+  view.weather = weather;
+  view.night = night;
+  setRain(weather === 'rain' && !!state);
+  store('bs221.weather', weather);
+  store('bs221.night', night ? 'on' : 'off');
+}
+/** Short notice for a keyboard change, unless the settings panel already shows it. */
+function notice(msg: string) {
+  if (!document.querySelector('.overlay.settings')) flash(msg);
+}
+function cycleScreen() {
+  screenMode = SCREEN_MODES[(SCREEN_MODES.indexOf(screenMode) + 1) % SCREEN_MODES.length]!;
+  applyScreen();
+  notice(`Screen: ${SCREEN_NAME[screenMode]}`);
+  refreshSettings();
+}
+function cycleWeather() {
+  weather = WEATHERS[(WEATHERS.indexOf(weather) + 1) % WEATHERS.length]!;
+  applyAtmosphere();
+  notice(`Weather: ${WEATHER_NAME[weather]}`);
+  refreshSettings();
+}
+function toggleNight() {
+  night = !night;
+  applyAtmosphere();
+  notice(night ? 'Night falls over London' : 'Evening');
+  refreshSettings();
+}
+
 const crtLayer = document.createElement('div');
 crtLayer.id = 'crt';
 document.body.appendChild(crtLayer);
-applyCrt();
+const fxLayer = document.createElement('div');
+fxLayer.id = 'fx';
+document.body.appendChild(fxLayer);
+// EGA: every colour channel squeezed to the four levels of the EGA's 64-colour palette.
+document.body.insertAdjacentHTML(
+  'beforeend',
+  '<svg width="0" height="0" style="position:absolute"><filter id="ega" color-interpolation-filters="sRGB">' +
+    // Lift the darks first, or night scenes collapse to black at four levels.
+    '<feComponentTransfer>' + ['R', 'G', 'B'].map((c) => `<feFunc${c} type="gamma" amplitude="1.1" exponent="0.6" offset="0"/>`).join('') + '</feComponentTransfer>' +
+    '<feComponentTransfer>' + ['R', 'G', 'B'].map((c) => `<feFunc${c} type="discrete" tableValues="0 0.333 0.667 1"/>`).join('') + '</feComponentTransfer>' +
+    '</filter></svg>',
+);
+applyScreen();
+view.weather = weather;
+view.night = night;
+
+// ---------------------------------------------------------------- settings panel
+
+let refreshSettings = () => {};
+
+function toggleSettings() {
+  const open = document.querySelector('.overlay.settings');
+  if (open) {
+    open.remove();
+    refreshSettings = () => {};
+    return;
+  }
+  if (document.querySelector('.overlay')) return;
+  const o = overlay('paper-screen settings');
+  const box = el('div', 'paper settings-box');
+  box.appendChild(el('h1', '', 'Settings'));
+  const rows = el('div', 'settings-rows');
+  const row = (label: string, key: string, options: [string, boolean, () => void][]) => {
+    const r = el('div', 'set-row');
+    r.appendChild(el('div', 'set-label', `${label}  [${key}]`));
+    const opts = el('div', 'set-opts');
+    for (const [name, on, act] of options) {
+      const b = el('button', on ? 'set-opt on' : 'set-opt', name);
+      b.onclick = act;
+      opts.appendChild(b);
+    }
+    r.appendChild(opts);
+    rows.appendChild(r);
+  };
+  refreshSettings = () => {
+    rows.replaceChildren();
+    row('Screen', 'C', SCREEN_MODES.map((m) => [SCREEN_NAME[m], m === screenMode, () => { screenMode = m; applyScreen(); refreshSettings(); }]));
+    row('Weather', 'W', WEATHERS.map((w) => [WEATHER_NAME[w], w === weather, () => { weather = w; applyAtmosphere(); refreshSettings(); }]));
+    row('Time of day', 'L', [
+      ['Evening', !night, () => { night = false; applyAtmosphere(); refreshSettings(); }],
+      ['Night', night, () => { night = true; applyAtmosphere(); refreshSettings(); }],
+    ]);
+    row('Music', 'U', [
+      ['On', audioState.music, () => { if (!audioState.music) toggleMusic(); refreshSettings(); }],
+      ['Off', !audioState.music, () => { if (audioState.music) toggleMusic(); refreshSettings(); }],
+    ]);
+    row('Sound effects', 'E', [
+      ['On', audioState.sfx, () => { if (!audioState.sfx) toggleSfx(); refreshSettings(); }],
+      ['Off', !audioState.sfx, () => { if (audioState.sfx) toggleSfx(); refreshSettings(); }],
+    ]);
+    if (hasAi()) row('Computer pace', 'S', AI_SPEEDS.map((sp) => [AI_SPEED_NAME[sp], sp === aiSpeed, () => { aiSpeed = sp; store('bs221.aispeed', sp); refreshSettings(); }]));
+    renderHud();
+  };
+  refreshSettings();
+  box.appendChild(rows);
+  const close = el('button', 'start', 'Close  [O]');
+  close.onclick = toggleSettings;
+  box.appendChild(close);
+  o.appendChild(box);
+  o.onclick = (ev) => { if (ev.target === o) toggleSettings(); };
+}
 
 let flashTimer = 0;
 function flash(msg: string) {
@@ -601,26 +720,15 @@ function renderHud() {
   else if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
   if (!aiTurn() && legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
   if (!aiTurn() && legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
-  const crt = el('button', 'ghost', crtOn ? 'CRT on  [C]' : 'CRT off  [C]');
-  crt.onclick = toggleCrt;
+  const settings = el('button', 'ghost', 'Settings  [O]');
+  settings.onclick = toggleSettings;
   const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
   map.onclick = toggleOverview;
   const nb = el('button', 'ghost', 'Notebook  [N]');
   nb.onclick = toggleNotebook;
-  const mus = el('button', 'ghost', audioState.music ? 'Music on  [U]' : 'Music off  [U]');
-  mus.onclick = () => { toggleMusic(); renderHud(); };
-  const fx = el('button', 'ghost', audioState.sfx ? 'Effects on  [E]' : 'Effects off  [E]');
-  fx.onclick = () => { toggleSfx(); renderHud(); };
   if (!aiTurn()) buttons.appendChild(nb);
   buttons.appendChild(map);
-  buttons.appendChild(crt);
-  if (hasAi()) {
-    const sp = el('button', 'ghost', `Computer: ${AI_SPEED_NAME[aiSpeed]}  [S]`);
-    sp.onclick = cycleAiSpeed;
-    buttons.appendChild(sp);
-  }
-  buttons.appendChild(mus);
-  buttons.appendChild(fx);
+  buttons.appendChild(settings);
 
   const logBox = el('div', 'log');
   for (const l of log.slice(0, 3)) logBox.appendChild(el('div', '', l));
@@ -935,7 +1043,7 @@ const HOW_TO_PLAY: [string, string][] = [
   ['Opponents', 'Detectives you do not play are played by the computer, if you like: Constables are hasty, Sergeants methodical, Inspectors sharp. They only know the clues they have found themselves.'],
   ['Hot seat', 'Up to four people share one screen. Each keeps a private notebook; look away while others read theirs.'],
   ['Saving', 'The game saves itself at the start of every turn. Choose Continue on the title screen to carry on.'],
-  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · S computer pace · C CRT · U music · E effects'],
+  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · O settings · C screen (CRT, sepia, EGA) · W weather · L night · U music · E effects · S computer pace'],
 ];
 
 const ABOUT: [string, string][] = [
@@ -1060,6 +1168,7 @@ function showSetup() {
       centerCamera(true);
       renderHud();
       setMood('game');
+      applyAtmosphere();
       await turnBanner(0);
       if (aiTurn()) void runAi();
     });
@@ -1082,8 +1191,20 @@ document.addEventListener('keydown', (ev) => {
     toggleNotebook();
     return;
   }
+  if (ev.key === 'o' || ev.key === 'O' || (ev.key === 'Escape' && document.querySelector('.overlay.settings'))) {
+    toggleSettings();
+    return;
+  }
   if (ev.key === 'c' || ev.key === 'C') {
-    toggleCrt();
+    cycleScreen();
+    return;
+  }
+  if (ev.key === 'w' || ev.key === 'W') {
+    cycleWeather();
+    return;
+  }
+  if (ev.key === 'l' || ev.key === 'L') {
+    toggleNight();
     return;
   }
   if ((ev.key === 's' || ev.key === 'S') && hasAi()) {
@@ -1092,12 +1213,14 @@ document.addEventListener('keydown', (ev) => {
   }
   if (ev.key === 'u' || ev.key === 'U') {
     toggleMusic();
-    renderHud();
+    notice(audioState.music ? 'Music on' : 'Music off');
+    refreshSettings();
     return;
   }
   if (ev.key === 'e' || ev.key === 'E') {
     toggleSfx();
-    renderHud();
+    notice(audioState.sfx ? 'Sound effects on' : 'Sound effects off');
+    refreshSettings();
     return;
   }
   if (!state || busy || aiTurn() || document.querySelector('.overlay')) return;
