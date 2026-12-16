@@ -1,0 +1,89 @@
+:root {
+  --ink: #e8dcc0;
+  --gold: #d8b86a;
+  --panel: rgba(18, 14, 10, 0.92);
+  --edge: #6a4a2a;
+  font-family: 'VT323', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #111;
+  color: var(--ink);
+  overflow: hidden;
+}
+
+#world { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+button {
+  font: inherit;
+  font-size: 20px;
+  color: #1a120a;
+  background: var(--gold);
+  border: 2px solid #5a3e1a;
+  padding: 4px 14px;
+  cursor: pointer;
+}
+button:hover { background: #f0d48a; }
+button.small { font-size: 17px; padding: 2px 8px; }
+
+.portrait { width: 110px; height: 70px; object-fit: cover; border: 2px solid var(--edge); }
+
+#hud {
+  position: fixed; top: 12px; left: 12px;
+  display: flex; gap: 12px; align-items: flex-start;
+  background: var(--panel); border: 2px solid var(--edge); padding: 10px 14px;
+}
+#hud .name { font-size: 26px; color: var(--gold); }
+#hud .line { font-size: 20px; }
+#hud .die {
+  display: inline-block; margin-top: 4px; width: 34px; height: 34px; line-height: 34px;
+  text-align: center; font-size: 28px; background: #efe6d0; color: #1a120a; border: 2px solid #5a3e1a;
+}
+#hud .buttons { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+#logbox {
+  position: fixed; left: 12px; bottom: 12px; max-width: 520px;
+  background: var(--panel); border: 2px solid var(--edge); padding: 6px 12px; font-size: 19px;
+}
+#logbox .help { opacity: 0.6; margin-top: 4px; }
+
+#flash {
+  z-index: 20;
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  background: #5a1a14; border: 2px solid #e8544a; padding: 8px 18px; font-size: 24px;
+  transition: opacity 0.4s; pointer-events: none;
+}
+
+.overlay {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+  z-index: 10;
+}
+
+.scene-box { width: min(1100px, 94vw); background: #000; border: 3px solid var(--edge); }
+.scene-img { display: block; width: 100%; aspect-ratio: 1280 / 549; object-fit: cover; image-rendering: auto; }
+.scene-panel { padding: 12px 22px 18px; font-size: 24px; }
+.scene-panel h2 { margin: 0 0 8px; text-align: center; font-weight: normal; color: var(--gold); font-size: 32px; }
+.scene-panel p { margin: 4px 0; }
+.scene-panel .hint { opacity: 0.75; }
+.scene-panel .buttons { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+.pass-box, .setup-box {
+  background: var(--panel); border: 3px solid var(--edge); padding: 22px 32px; text-align: center; font-size: 22px;
+}
+.pass-box h2 { color: var(--gold); font-weight: normal; font-size: 34px; margin: 10px 0 4px; }
+
+.setup { background-size: cover; background-position: center; }
+.setup-box h1 { margin: 0; font-weight: normal; font-size: 56px; color: var(--gold); }
+.chars { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+.char {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  background: #2a2018; color: var(--ink); opacity: 0.5; border: 2px solid var(--edge);
+}
+.char img { width: 150px; height: 96px; object-fit: cover; }
+.char.on { opacity: 1; border-color: var(--gold); background: #3a2c1a; }
+.start { font-size: 26px; padding: 6px 36px; }

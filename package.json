@@ -6,9 +6,11 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "npm run dev -w @bakerstreet/client",
+    "build": "npm run build -w @bakerstreet/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/engine --noEmit"
+    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/client --noEmit"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
