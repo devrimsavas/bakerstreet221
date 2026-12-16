@@ -347,6 +347,24 @@ async function turnBanner(player: number) {
   b.remove();
 }
 
+// ---------------------------------------------------------------- CRT effect
+
+let crtOn = false;
+try { crtOn = localStorage.getItem('bs221.crt') === '1'; } catch { /* storage unavailable */ }
+function applyCrt() {
+  document.body.classList.toggle('crt', crtOn);
+  try { localStorage.setItem('bs221.crt', crtOn ? '1' : '0'); } catch { /* ignore */ }
+}
+function toggleCrt() {
+  crtOn = !crtOn;
+  applyCrt();
+  renderHud();
+}
+const crtLayer = document.createElement('div');
+crtLayer.id = 'crt';
+document.body.appendChild(crtLayer);
+applyCrt();
+
 let flashTimer = 0;
 function flash(msg: string) {
   let f = document.getElementById('flash');
@@ -408,9 +426,12 @@ function renderHud() {
   if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
   if (legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
   if (legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
+  const crt = el('button', 'ghost', crtOn ? 'CRT on  [C]' : 'CRT off  [C]');
+  crt.onclick = toggleCrt;
   const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
   map.onclick = toggleOverview;
   buttons.appendChild(map);
+  buttons.appendChild(crt);
 
   const logBox = el('div', 'log');
   for (const l of log.slice(0, 3)) logBox.appendChild(el('div', '', l));
@@ -500,6 +521,10 @@ const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLe
 document.addEventListener('keydown', (ev) => {
   if (state && (ev.key === 'm' || ev.key === 'M') && !busy && (document.querySelector('.overlay.streetmap') || !document.querySelector('.overlay'))) {
     toggleOverview();
+    return;
+  }
+  if (ev.key === 'c' || ev.key === 'C') {
+    toggleCrt();
     return;
   }
   if (!state || busy || document.querySelector('.overlay')) return;

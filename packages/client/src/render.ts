@@ -230,6 +230,10 @@ function buildScene(a: Assets): Placed[] {
       if (b0 - x0 > ow + 0.15) s.building(other, b0 - ow / 2 - 0.25, front);
       else if (b0 - x0 > 0.8) s.bush(x0 + 0.45, front, seed + 60);
 
+      // Back gardens behind the houses.
+      s.decor('flowerbed', x0 + 1.2 + rand(seed, 21) * 3.5, y0 + 2.0, { h: 22 });
+      if (rand(seed, 22) > 0.4) s.decor(rand(seed, 23) > 0.5 ? 'bush_lilac' : 'bush_flower', x0 + 0.8 + rand(seed, 24) * 4.4, y0 + 0.9);
+      if (rand(seed, 25) > 0.5) s.decor('tree_young', x0 + 0.6 + rand(seed, 26) * 4.8, y0 + 0.5);
       if (content === 'postoffice') s.decor('pillarbox', centre + 1.8, front + 0.15);
       if (content === 'bakerstreet') s.decor('fence_picket', x0 + 0.7, front + 0.15);
       if (content === 'bank' || content === 'museum' || content === 'scotlandyard') {
@@ -266,7 +270,7 @@ function buildScene(a: Assets): Placed[] {
       const inRiver = u > MAP_W && v > RIVER_V0 - 0.6 && v < RIVER_V1 + 0.9;
       if ((nearX && nearY) || inRiver) continue;
       n++;
-      if (rand(n, 1) < 0.25) continue;
+      if (rand(n, 1) < 0.5) continue;
       const du = (rand(n, 2) - 0.5) * 0.6;
       const dv = (rand(n, 3) - 0.5) * 0.4;
       // Just south of the map only low shrubs, so the bottom street stays visible.
@@ -298,22 +302,76 @@ function buildGround(a: Assets): HTMLCanvasElement {
   toLogical(g);
   const tex = (t: TextureId, cells: number) => pattern(g, a.textures[t], cells);
 
-  // Lawn everywhere, cobbles on the map.
+  // Lawn outside the city, darkened so the streets read first.
   g.fillStyle = tex('grass', 3.2);
   g.fillRect(-60, -MARGIN - 2, MAP_W + 120, MAP_H + 2 * MARGIN + 4);
+  g.fillStyle = 'rgba(30,22,10,0.38)';
+  g.fillRect(-60, -MARGIN - 2, MAP_W + 120, MAP_H + 2 * MARGIN + 4);
+  // Scattered dirt and wildflower patches in the woods.
+  for (let i = 0; i < 160; i++) {
+    const u = -MARGIN + rand(i, 41) * (MAP_W + 2 * MARGIN);
+    const v = -MARGIN + rand(i, 42) * (MAP_H + 2 * MARGIN);
+    if (u > -0.5 && u < MAP_W + 0.5 && v > -0.5 && v < MAP_H + 0.5) continue;
+    g.fillStyle = 'rgba(110,84,50,0.28)';
+    g.beginPath();
+    g.ellipse(u, v, 0.4 + rand(i, 44) * 0.6, 0.25 + rand(i, 45) * 0.3, 0, 0, Math.PI * 2);
+    g.fill();
+  }
   g.fillStyle = tex('cobble', 2.6);
   g.fillRect(0, 0, MAP_W, MAP_H);
+
+  // Each block gets its own ground: gardens, yards, gravel.
+  const yard = (x: number, y: number, w: number, h: number, kind: 'gravel' | 'flags' | 'garden', seed: number) => {
+    if (kind === 'gravel') {
+      g.fillStyle = tex('dirt', 2);
+      g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(200,180,140,0.18)';
+      g.fillRect(x, y, w, h);
+    } else if (kind === 'flags') {
+      g.fillStyle = tex('slabs', 1.6);
+      g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(90,70,50,0.18)';
+      g.fillRect(x, y, w, h);
+    } else {
+      g.fillStyle = tex('grass', 3.2);
+      g.fillRect(x, y, w, h);
+    }
+  };
 
   BLOCKS.forEach((row, r) =>
     row.forEach((content, c) => {
       const x0 = c * COL_STEP + 1;
       const y0 = r * ROW_STEP + 1;
+      const seed = r * 10 + c;
       // Pavement ring and kerb.
       g.fillStyle = tex('slabs', 2.2);
       g.fillRect(x0, y0, BLOCK_W, BLOCK_H);
-      if (content !== 'dock') {
+      const ix = x0 + 0.3;
+      const iy = y0 + 0.24;
+      const iw = BLOCK_W - 0.6;
+      const ih = BLOCK_H - 0.48;
+      if (content === 'park' || content === 'grass') {
         g.fillStyle = tex('grass', 3.2);
-        g.fillRect(x0 + 0.3, y0 + 0.24, BLOCK_W - 0.6, BLOCK_H - 0.48);
+        g.fillRect(ix, iy, iw, ih);
+        if (content === 'grass' && r === 0) {
+          g.fillStyle = 'rgba(60,50,30,0.22)';
+          g.fillRect(ix, iy, iw, ih);
+        }
+      } else if (content !== 'dock') {
+        // Back yards behind the street front, a garden strip in front.
+        const kinds = ['gravel', 'flags', 'garden'] as const;
+        const third = iw / 3;
+        for (let k = 0; k < 3; k++) yard(ix + k * third, iy, third, ih * 0.55, kinds[(seed + k) % 3]!, seed * 3 + k);
+        yard(ix, iy + ih * 0.55, iw, ih * 0.45, 'garden', seed + 90);
+        // Low garden walls between the yards.
+        g.strokeStyle = 'rgba(120,90,60,0.85)';
+        g.lineWidth = 0.06;
+        for (let k = 1; k < 3; k++) {
+          g.beginPath();
+          g.moveTo(ix + k * third, iy);
+          g.lineTo(ix + k * third, iy + ih * 0.55);
+          g.stroke();
+        }
       }
       g.strokeStyle = 'rgba(40,34,28,0.75)';
       g.lineWidth = 0.05;
@@ -330,7 +388,10 @@ function buildGround(a: Assets): HTMLCanvasElement {
         g.moveTo(x0 + 2.5, y0 - 0.2);
         g.bezierCurveTo(x0 + 2.8, y0 + 1.4, x0 + 0.9, y0 + 0.4, x0 - 0.2, y0 + 1.5);
         g.stroke();
-        g.fillStyle = '#2f5d8c';
+        const pond = g.createRadialGradient(x0 + 4.4, y0 + 1.55, 0.1, x0 + 4.4, y0 + 1.55, 1);
+        pond.addColorStop(0, '#3f78a8');
+        pond.addColorStop(1, '#1f4268');
+        g.fillStyle = pond;
         g.beginPath();
         g.ellipse(x0 + 4.4, y0 + 1.55, 0.95, 0.55, 0, 0, Math.PI * 2);
         g.fill();
@@ -341,12 +402,28 @@ function buildGround(a: Assets): HTMLCanvasElement {
     }),
   );
 
-  // The Thames.
-  const water = g.createLinearGradient(0, RIVER_V0, 0, RIVER_V1 + 0.3);
-  water.addColorStop(0, '#1d3d63');
-  water.addColorStop(1, '#2f5f8f');
+  // The Thames: deep in the middle, muddy at the banks.
+  const water = g.createLinearGradient(0, RIVER_V0, 0, RIVER_V1 + 0.1);
+  water.addColorStop(0, '#2a3b48');
+  water.addColorStop(0.18, '#1b3552');
+  water.addColorStop(0.55, '#16304f');
+  water.addColorStop(0.85, '#22476b');
+  water.addColorStop(1, '#3a5368');
   g.fillStyle = water;
   g.fillRect(RIVER_U0, RIVER_V0 + 0.05, MAP_W + MARGIN - RIVER_U0 + 3, 1.0);
+  // Stone quay edges.
+  for (const [v, h] of [[RIVER_V0 + 0.02, 0.07], [RIVER_V1 - 0.03, 0.08]] as const) {
+    g.fillStyle = '#6f6658';
+    g.fillRect(RIVER_U0, v, MAP_W + MARGIN - RIVER_U0 + 3, h);
+    g.strokeStyle = 'rgba(30,26,20,0.6)';
+    g.lineWidth = 0.012;
+    for (let u = RIVER_U0; u < MAP_W + MARGIN + 3; u += 0.35) {
+      g.beginPath();
+      g.moveTo(u, v);
+      g.lineTo(u, v + h);
+      g.stroke();
+    }
+  }
   // Bridge deck.
   g.fillStyle = '#6b4a2c';
   g.fillRect(BRIDGE_U + 0.06, RIVER_V0 - 0.1, 0.88, 1.25);
@@ -396,7 +473,7 @@ export class Renderer {
   draw(ctx: CanvasRenderingContext2D, state: GameState, figures: Figure[], view: View) {
     const { canvas } = ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#16240f';
+    ctx.fillStyle = '#121a0c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.camX * view.zoom, -view.camY * view.zoom);
     ctx.imageSmoothingEnabled = true;
@@ -424,21 +501,68 @@ export class Renderer {
       list.push({ key: f.v + 0.72 + (f.active ? 0.001 : 0), draw: () => this.drawFigure(ctx, f, view.time, offset) });
     }
     list.sort((p, q) => p.key - q.key).forEach((d) => d.draw());
+    this.grade(ctx);
+  }
+
+  /** Warm gaslit evening grade and a soft vignette over the whole view. */
+  private grade(ctx: CanvasRenderingContext2D) {
+    const { width: w, height: h } = ctx.canvas;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = 'rgba(255,170,90,0.35)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgba(200,190,215,0.22)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    const v = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.35, w / 2, h * 0.45, Math.max(w, h) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(10,6,2,0.55)');
+    ctx.fillStyle = v;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
   }
 
   private drawWater(ctx: CanvasRenderingContext2D, t: number) {
-    ctx.strokeStyle = 'rgba(170,205,240,0.45)';
-    ctx.lineWidth = 0.03;
     const span = MAP_W + MARGIN - RIVER_U0 + 2;
-    for (let i = 0; i < 70; i++) {
-      const u = RIVER_U0 + ((i * 1.37 + t / 3000) % span);
-      if (u > BRIDGE_U - 0.05 && u < BRIDGE_U + 1.05) continue;
-      const v = RIVER_V0 + 0.2 + ((i * 0.618) % 0.7);
-      const w = 0.25 + 0.15 * Math.sin(t / 700 + i);
+    const onBridge = (u: number, w = 0) => u + w > BRIDGE_U - 0.05 && u < BRIDGE_U + 1.05;
+    // Slow current: long soft ripples.
+    for (let i = 0; i < 90; i++) {
+      const u = RIVER_U0 + ((i * 1.913 + t / 2600) % span);
+      const v = RIVER_V0 + 0.18 + ((i * 0.381) % 0.76);
+      const w = 0.3 + 0.25 * (0.5 + 0.5 * Math.sin(t / 900 + i * 1.7));
+      if (onBridge(u, w)) continue;
+      const a = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t / 500 + i));
+      ctx.strokeStyle = `rgba(${150 + (i % 3) * 25},${190 + (i % 2) * 20},235,${a})`;
+      ctx.lineWidth = 0.022;
       ctx.beginPath();
       ctx.moveTo(u, v);
-      ctx.lineTo(u + w, v);
+      ctx.quadraticCurveTo(u + w / 2, v - 0.03, u + w, v);
       ctx.stroke();
+    }
+    // Gaslight reflections shimmering under the lamps on the banks.
+    for (let k = 0; k < 9; k++) {
+      const u = RIVER_U0 + 0.6 + k * 1.55;
+      if (onBridge(u, 0.4)) continue;
+      for (let j = 0; j < 4; j++) {
+        const v = RIVER_V0 + 0.3 + j * 0.16;
+        const jitter = Math.sin(t / 260 + k * 3 + j * 1.3) * 0.06;
+        ctx.fillStyle = `rgba(255,205,120,${0.32 - j * 0.06})`;
+        ctx.fillRect(u + jitter, v, 0.18 - j * 0.03, 0.035);
+      }
+    }
+    // Wake around the bridge piers.
+    ctx.strokeStyle = 'rgba(220,235,250,0.35)';
+    ctx.lineWidth = 0.02;
+    for (const side of [BRIDGE_U - 0.05, BRIDGE_U + 1.05]) {
+      for (let j = 0; j < 3; j++) {
+        const ph = ((t / 800 + j / 3) % 1) * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(side + (side > BRIDGE_U ? ph : -ph), RIVER_V0 + 0.3);
+        ctx.lineTo(side + (side > BRIDGE_U ? ph : -ph), RIVER_V1 - 0.2);
+        ctx.stroke();
+      }
     }
   }
 
