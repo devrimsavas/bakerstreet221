@@ -1,3 +1,4 @@
+import { audioState, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
 import {
   applyAction,
   createGame,
@@ -199,28 +200,35 @@ async function playEvents(events: GameEvent[], prev: GameState) {
   for (const e of events) {
     switch (e.type) {
       case 'rolled':
+        sfx.roll();
         await animateRoll(e.value);
+        sfx.rolled();
         addLog(`${name(e.player)} rolled ${e.value}.`);
         break;
       case 'moved':
       case 'stepUndone':
+        sfx.step();
         await walk(e.player, e.to);
         break;
       case 'slipped':
+        sfx.slip();
         addLog(`${name(e.player)} slipped into ${placeName(e.location)}!`);
         break;
       case 'usedKey':
         sceneLine(e.location === 'tunnel' ? 'You unlock the manhole with your key.' : 'You use your key to get in.');
         break;
       case 'tunnel':
+        sfx.tunnel();
         addLog(`${name(e.player)} vanished down a manhole...`);
         break;
       case 'cab':
+        sfx.cab();
         sceneLine(`The cab rattles off to ${placeName(e.to)}.`);
         await showScene();
         scene = null;
         break;
       case 'entered':
+        sfx.door();
         if (scene && scene.location !== e.location) await showScene();
         scene = { location: e.location, lines: scene?.location === e.location ? scene.lines : [] };
         addLog(`${name(e.player)} entered ${placeName(e.location)}.`);
@@ -229,28 +237,34 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         break;
       case 'clue': {
         const text = clueText(e.location, e.index);
+        sfx.clue();
         notebooks[e.player]!.push({ location: e.location, text });
         sceneLine(text);
         break;
       }
       case 'solved':
+        sfx.solved();
         if (scene) await showScene();
         scene = null;
         await showVerdict(e.player);
         break;
       case 'solveFailed':
+        sfx.failed();
         scene = null;
         flash('Wrong! Lestrade takes back the badge.');
         addLog(`${name(e.player)} presented a wrong solution and lost the badge.`);
         await sleep(1200);
         break;
       case 'gotBadge':
+        sfx.item();
         sceneLine('Lestrade hands you a detective badge.');
         break;
       case 'gotKey':
+        sfx.item();
         sceneLine('The locksmith cuts you a new key.');
         break;
       case 'locked':
+        sfx.lock();
         sceneLine(`You lock ${placeName(e.location)} with your badge.`);
         break;
       case 'readyToSolve':
@@ -460,9 +474,15 @@ function renderHud() {
   map.onclick = toggleOverview;
   const nb = el('button', 'ghost', 'Notebook  [N]');
   nb.onclick = toggleNotebook;
+  const mus = el('button', 'ghost', audioState.music ? 'Music on  [U]' : 'Music off  [U]');
+  mus.onclick = () => { toggleMusic(); renderHud(); };
+  const fx = el('button', 'ghost', audioState.sfx ? 'Effects on  [E]' : 'Effects off  [E]');
+  fx.onclick = () => { toggleSfx(); renderHud(); };
   buttons.appendChild(nb);
   buttons.appendChild(map);
   buttons.appendChild(crt);
+  buttons.appendChild(mus);
+  buttons.appendChild(fx);
 
   const logBox = el('div', 'log');
   for (const l of log.slice(0, 3)) logBox.appendChild(el('div', '', l));
@@ -660,6 +680,110 @@ function toggleOverview() {
   renderHud();
 }
 
+// ---------------------------------------------------------------- title, sound, help
+
+/** Like the old games: ask about sound first. The answer is also the click browsers need before playing audio. */
+function askSound(): Promise<void> {
+  return new Promise((resolve) => {
+    const o = overlay('sound-ask');
+    const box = el('div', 'sound-box');
+    box.append(el('p', 'sound-title', '221B Baker Street'), el('p', 'sound-q', 'Do you want sound?'));
+    const row = el('div', 'sound-row');
+    const yes = el('button', 'start', 'Yes  [Y]');
+    const no = el('button', 'start ghost', 'No  [N]');
+    row.append(yes, no);
+    box.append(row);
+    o.appendChild(box);
+    const done = (on: boolean) => {
+      document.removeEventListener('keydown', onKey);
+      o.remove();
+      setSound(on);
+      if (on) sfx.click();
+      resolve();
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'y' || ev.key === 'Y' || ev.key === 'Enter') done(true);
+      else if (ev.key === 'n' || ev.key === 'N' || ev.key === 'Escape') done(false);
+    };
+    yes.onclick = () => done(true);
+    no.onclick = () => done(false);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
+function showTitle() {
+  const o = overlay('setup title');
+  o.style.backgroundImage = `url(${TITLE_URL})`;
+  const menu = el('div', 'title-menu');
+  const start = el('button', 'start', 'Start');
+  const how = el('button', 'start ghost', 'How to Play');
+  const about = el('button', 'start ghost', 'About');
+  menu.append(start, how, about);
+  o.appendChild(menu);
+  const go = () => {
+    document.removeEventListener('keydown', onKey);
+    unlockAudio();
+    sfx.click();
+    o.remove();
+    showSetup();
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (document.querySelector('.overlay.help')) return;
+    if (ev.key === 'Enter' || ev.key === ' ') go();
+    else if (ev.key === 'h' || ev.key === 'H') showHelp('how');
+    else if (ev.key === 'a' || ev.key === 'A') showHelp('about');
+  };
+  start.onclick = go;
+  how.onclick = () => showHelp('how');
+  about.onclick = () => showHelp('about');
+  document.addEventListener('keydown', onKey);
+}
+
+const HOW_TO_PLAY: [string, string][] = [
+  ['The object', 'Solve the case before the other detectives. Gather clues around London, then return to 221B Baker Street with a Scotland Yard badge and present your solution.'],
+  ['Moving', 'Roll the die with Space, then walk with the arrow keys. You may step back over your own path to take a step back. Press Enter to end your move early. Stepping onto a red arrow takes you inside; entering a place ends your turn.'],
+  ['Clues', 'Every place except 221B gives a clue. Not every clue matters, and some only make sense together with another. Your clues are kept in your Notebook (N). The fewer places you need, the higher your rank.'],
+  ['Badges and locks', 'Scotland Yard gives you a badge. You may spend it to lock a place after taking its clue, so others need a key to enter. You need a badge to present a solution, and a wrong answer costs it.'],
+  ['Keys', 'You start with one key; the Locksmith cuts new ones. A key opens a locked place or a manhole. You can carry only one key and one badge at a time.'],
+  ['Tunnels and cabs', 'The manholes near Scotland Yard and the Locksmith lead to secret tunnels (T), which drop you somewhere random. The Carriage Depot sends a cab to any place you choose.'],
+  ['Slippery places', 'Take care near the Park and the Dock: with steps to spare, you may slip in whether you meant to or not.'],
+  ['Hot seat', 'Up to four detectives share one screen. Each keeps a private notebook; look away while others read theirs.'],
+  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · C CRT · U music · E effects'],
+];
+
+const ABOUT: [string, string][] = [
+  ['The original', '221B Baker Street was published by Datasoft in 1986, based on the board game created by Jay Moriarty. The computer version was developed by Pacific Softech, Inc. in association with IntelliCreations, Inc., and designed by Steven Duboff, Jeff Harth and John P. Sohl.'],
+  ['This remake', 'A non-commercial fan remake by devrimsavas, made for fun and for the retro community. New pixel art, a new map of London, the same rules, and all sixty cases of Casebooks One and Two.'],
+  ['The cases', 'The stories and Casebook One solutions follow the originals, retold in new words. Every clue was rewritten so that each case can be solved fairly by deduction. The original solutions to most of Casebook Two are lost, so those were reconstructed from the casebook stories.'],
+  ['Respect to the masters', 'With thanks to everyone who made the original, and to Sir Arthur Conan Doyle.'],
+];
+
+function showHelp(which: 'how' | 'about') {
+  const o = overlay('paper-screen help');
+  const box = el('div', 'paper wide help-box');
+  box.append(el('h1', '', which === 'how' ? 'How to Play' : 'About'));
+  for (const [h, t] of which === 'how' ? HOW_TO_PLAY : ABOUT) {
+    const sec = el('div', 'help-sec');
+    sec.append(el('h3', '', h), el('p', '', t));
+    box.appendChild(sec);
+  }
+  const close = el('button', 'start', 'Back  [Esc]');
+  box.appendChild(close);
+  o.appendChild(box);
+  const done = () => {
+    document.removeEventListener('keydown', onKey);
+    o.remove();
+  };
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'Escape' || ev.key === 'Enter') {
+      ev.stopPropagation();
+      done();
+    }
+  };
+  close.onclick = done;
+  document.addEventListener('keydown', onKey);
+}
+
 // ---------------------------------------------------------------- setup
 
 function showSetup() {
@@ -724,6 +848,16 @@ document.addEventListener('keydown', (ev) => {
   }
   if (ev.key === 'c' || ev.key === 'C') {
     toggleCrt();
+    return;
+  }
+  if (ev.key === 'u' || ev.key === 'U') {
+    toggleMusic();
+    renderHud();
+    return;
+  }
+  if (ev.key === 'e' || ev.key === 'E') {
+    toggleSfx();
+    renderHud();
     return;
   }
   if (!state || busy || document.querySelector('.overlay')) return;
@@ -793,7 +927,8 @@ async function boot() {
   assets = await loadAssets();
   renderer = new Renderer(assets);
   await document.fonts.ready;
-  showSetup();
+  await askSound();
+  showTitle();
   requestAnimationFrame(frame);
 }
 

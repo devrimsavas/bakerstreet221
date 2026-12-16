@@ -231,3 +231,20 @@ button:disabled { opacity: 0.4; cursor: default; }
 .paper.solve .question { font-size: 22px; margin: 10px 0 6px; padding-top: 8px; }
 .paper.solve .answers { gap: 6px; }
 .paper.solve .answer { font-size: 18px; padding: 5px 14px; }
+
+/* Sound question, title menu, help pages */
+.sound-ask { background: #000; display: flex; align-items: center; justify-content: center; }
+.sound-box { text-align: center; }
+.sound-title { font-family: var(--caps); color: var(--gold); font-size: clamp(36px, 7vh, 64px); margin: 0 0 10px; }
+.sound-q { font-family: var(--serif); color: #e8dcc0; font-size: 28px; margin: 0 0 24px; }
+.sound-row { display: flex; gap: 18px; justify-content: center; }
+.start.ghost { background: transparent; color: var(--gold); border: 2px solid var(--gold); box-shadow: none; }
+.title-menu { position: absolute; left: 52%; top: 56%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 12px; align-items: stretch; width: min(280px, 60vw); }
+.title-menu .start { font-size: 24px; padding: 6px 20px; background-color: rgba(20, 12, 6, 0.55); }
+.title-menu .start:not(.ghost) { background: linear-gradient(#ecd08a, #c8a04e); }
+.help-box { max-height: 92vh; overflow-y: auto; text-align: left; }
+.help-box h1 { text-align: center; }
+.help-sec h3 { font-family: var(--caps); font-weight: normal; font-size: 22px; color: #3a1f0a; margin: 12px 0 2px; }
+.help-sec p { font-family: var(--serif); font-size: 18px; line-height: 1.4; margin: 0; color: #2a1a0c; }
+.help-box > button.start { display: block; margin: 18px auto 0; }
+#hud .clues, #hud .name { white-space: nowrap; }
