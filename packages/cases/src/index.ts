@@ -55,6 +55,11 @@ import { suicidalOperaStar } from './book2/22-suicidal-opera-star';
 import { missingMissionary } from './book2/23-missing-missionary';
 import { disinheritedDaughter } from './book2/24-disinherited-daughter';
 import { happyMedium } from './book2/25-happy-medium';
+import { championPoodle } from './book2/26-champion-poodle';
+import { counterfeitNotes } from './book2/27-counterfeit-notes';
+import { lombardStreetGang } from './book2/28-lombard-street-gang';
+import { edinburghScandal } from './book2/29-edinburgh-scandal';
+import { vanishedMagician } from './book2/30-vanished-magician';
 import type { Case } from './types';
 
 export const CASES: Case[] = [
@@ -69,6 +74,7 @@ export const CASES: Case[] = [
   dashingPsychiatrist, headlessHorseman, killerInKilts, staggeringCowboy, disappearingDoctor,
   bittersweetDeath, mockinghamMaze, hygienicHermit, whisperingWall, piratedPigeons,
   butlersConvention, suicidalOperaStar, missingMissionary, disinheritedDaughter, happyMedium,
+  championPoodle, counterfeitNotes, lombardStreetGang, edinburghScandal, vanishedMagician,
 ];
 
 export function solutionOf(c: Case): Record<string, string> {

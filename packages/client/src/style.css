@@ -228,3 +228,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .book-tabs { display: flex; gap: 10px; justify-content: center; margin: 0 0 8px; }
 .book-tabs .tab { background: transparent; box-shadow: none; color: #6a4a22; border-color: #a8844a; }
 .book-tabs .tab.on { background: linear-gradient(#ecd08a, #c8a04e); color: #241606; }
+.paper.solve .question { font-size: 22px; margin: 10px 0 6px; padding-top: 8px; }
+.paper.solve .answers { gap: 6px; }
+.paper.solve .answer { font-size: 18px; padding: 5px 14px; }

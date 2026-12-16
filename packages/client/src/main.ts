@@ -557,7 +557,7 @@ function showSolveForm(): Promise<Record<string, string>> {
   const c = activeCase!;
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
-    const box = el('div', 'paper');
+    const box = el('div', 'paper wide solve');
     box.append(el('p', 'sub', `${current().name} presents a solution`), el('h1', '', 'Your Solution'));
     const answers: Record<string, string> = {};
     const submit = el('button', 'start', 'Present to Scotland Yard');
