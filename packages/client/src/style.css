@@ -199,6 +199,7 @@ body.crt #crt {
   border: 3px solid #6a4a22; outline: 1px solid #a8844a; outline-offset: -10px;
   box-shadow: 0 0 60px rgba(0, 0, 0, 0.8), inset 0 0 80px rgba(120, 80, 30, 0.25);
 }
+.paper.wide { width: min(1150px, 96vw); }
 .paper h1 { font-family: var(--caps); font-weight: normal; font-size: clamp(30px, 5vh, 46px); margin: 4px 0 14px; color: #3a1f0a; }
 .paper .sub { font-style: italic; font-size: 22px; margin: 0; color: #6a4a22; }
 .paper .story { text-align: justify; font-size: 22px; line-height: 1.4; margin: 10px 0; }
@@ -210,14 +211,15 @@ body.crt #crt {
 .paper .note { text-align: left; font-size: 20px; margin: 6px 0; }
 .paper .rating { font-family: var(--caps); font-size: 24px; margin: 18px 0; }
 .paper .portrait.verdict { width: 260px; height: 170px; }
-.case-list { list-style: none; padding: 0; margin: 10px 0 16px; text-align: left; }
+.case-list { list-style: none; padding: 0; margin: 10px 0 16px; text-align: left; columns: 2; column-gap: 28px; }
+.case-list li { break-inside: avoid; }
 .case-item {
   width: 100%; display: flex; gap: 18px; align-items: baseline; text-align: left;
   background: transparent; box-shadow: none; border: none; border-bottom: 1px dotted #a8844a; border-radius: 0;
-  font-family: var(--serif); font-size: 26px; color: #2a1a0c; padding: 8px 6px;
+  font-family: var(--serif); font-size: 21px; color: #2a1a0c; padding: 6px 6px;
 }
 .case-item:hover { background: rgba(160, 110, 40, 0.18); }
-.case-item .num { font-family: var(--caps); width: 30px; text-align: right; color: #6a1a0a; }
+.case-item .num { font-family: var(--caps); min-width: 30px; text-align: right; color: #6a1a0a; }
 .answers { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .answer { background: #efe2c0; color: #2a1a0c; box-shadow: none; font-family: var(--serif); font-size: 20px; }
 .answer.on { background: #3a1f0a; color: #f2e6c8; }

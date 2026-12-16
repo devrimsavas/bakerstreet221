@@ -476,7 +476,7 @@ function renderHud() {
 function chooseCase(): Promise<Case> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
-    const box = el('div', 'paper');
+    const box = el('div', 'paper wide');
     box.append(el('h1', '', 'Case Selection'), el('p', 'sub', 'Casebook One \u2014 choose a mystery'));
     const list = el('ol', 'case-list');
     const pick = (c: Case) => {
@@ -492,13 +492,24 @@ function chooseCase(): Promise<Case> {
       li.appendChild(b);
       list.appendChild(li);
     });
-    const onKey = (ev: KeyboardEvent) => {
-      const n = Number(ev.key);
-      const c = CASES.find((x) => x.number === n);
+    // Number keys pick a case; two digits in a row reach cases 10 and up.
+    let typed = '';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const commit = () => {
+      const c = CASES.find((x) => x.number === Number(typed));
+      typed = '';
       if (c) pick(c);
     };
+    const onKey = (ev: KeyboardEvent) => {
+      if (!/^[0-9]$/.test(ev.key)) return;
+      clearTimeout(timer);
+      typed += ev.key;
+      const longer = CASES.some((x) => String(x.number).length > typed.length && String(x.number).startsWith(typed));
+      if (longer) timer = setTimeout(commit, 700);
+      else commit();
+    };
     document.addEventListener('keydown', onKey);
-    box.append(list, el('p', 'hint', 'More cases from both casebooks are on their way.'));
+    box.append(list, el('p', 'hint', 'Click a case or type its number.'));
     o.appendChild(box);
   });
 }
