@@ -19,7 +19,7 @@ import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Asset
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import '@fontsource/im-fell-english-sc/400.css';
-import { AiPlanner, CASES, DIFFICULTIES, rating, solutionOf, validateCase, type Case, type ClueLocation, type Difficulty } from '@bakerstreet/cases';
+import { AiPlanner, CASES, DIFFICULTIES, knownClues, openOptions, TUTORIAL, rating, solutionOf, validateCase, type Case, type ClueLocation, type Difficulty } from '@bakerstreet/cases';
 import { rollDieAnimation, dieFace } from './dice';
 import { drawStreetMap } from './streetmap';
 import { INITIALS, project, Renderer, WORLD_H, WORLD_W, type Figure, type View } from './render';
@@ -85,7 +85,7 @@ interface SaveGame {
 }
 
 function saveGame() {
-  if (!state || !activeCase) return;
+  if (!state || !activeCase || tutorial) return;
   try {
     if (state.phase.kind === 'over') {
       localStorage.removeItem(SAVE_KEY);
@@ -672,6 +672,7 @@ async function animateRoll(value: number) {
 // ---------------------------------------------------------------- HUD
 
 function renderHud() {
+  renderCoach();
   document.getElementById('hud')?.remove();
   if (!state) return;
   const p = current();
@@ -805,7 +806,7 @@ function showIntro(c: Case): Promise<void> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
     const box = el('div', 'paper');
-    box.append(el('p', 'sub', `${BOOK_NAMES[c.book] ?? ''}, case ${c.number}`), el('h1', '', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
+    box.append(el('p', 'sub', c.book === 0 ? 'Tutorial' : `${BOOK_NAMES[c.book] ?? ''}, case ${c.number}`), el('h1', '', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
     for (const para of c.intro) box.appendChild(el('p', 'story', para));
     if (c.cipher) box.appendChild(el('p', 'cipher', c.cipher));
     box.appendChild(el('p', 'afoot', 'The game is afoot!'));
@@ -860,7 +861,7 @@ function showVerdict(player: number): Promise<void> {
     box.append(img, el('p', 'sub', 'Case closed'), el('h1', '', `${p.name} solves the case!`));
     for (const para of c.explanation) box.appendChild(el('p', 'story', para));
     const rank = rating(p.cluesTaken, caseMin);
-    if (p.controller === 'human') recordSolved(c.id, rank);
+    if (p.controller === 'human' && !tutorial) recordSolved(c.id, rank);
     try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
     box.appendChild(el('p', 'rating', `Clues used: ${p.cluesTaken} (the fewest possible is ${caseMin}). Rank: ${rank}.`));
     const again = el('button', 'start', 'New game');
@@ -874,6 +875,10 @@ function toggleNotebook() {
   const open = document.querySelector('.overlay.notebook');
   if (open) { open.remove(); return; }
   if (!state || !activeCase || document.querySelector('.overlay') || aiTurn()) return;
+  if (tutorial) {
+    notebookSeen = true;
+    renderCoach();
+  }
   const o = overlay('paper-screen notebook');
   const box = el('div', 'paper wide');
   box.append(el('p', 'sub', `${current().name}\u2019s notebook`), el('h1', '', activeCase.title));
@@ -1003,7 +1008,15 @@ function showTitle() {
     start.classList.add('ghost');
     menu.append(cont);
   }
-  menu.append(start, how, about);
+  const tut = el('button', 'start ghost', 'Tutorial');
+  tut.onclick = () => {
+    document.removeEventListener('keydown', onKey);
+    unlockAudio();
+    sfx.click();
+    o.remove();
+    void startTutorial();
+  };
+  menu.append(start, tut, how, about);
   o.appendChild(menu);
   const go = () => {
     document.removeEventListener('keydown', onKey);
@@ -1015,6 +1028,7 @@ function showTitle() {
   const onKey = (ev: KeyboardEvent) => {
     if (document.querySelector('.overlay.help')) return;
     if (ev.key === 'Enter' || ev.key === ' ') go();
+    else if (ev.key === 't' || ev.key === 'T') tut.click();
     else if (ev.key === 'h' || ev.key === 'H') showHelp('how');
     else if (ev.key === 'a' || ev.key === 'A') showHelp('about');
   };
@@ -1069,6 +1083,78 @@ function showHelp(which: 'how' | 'about') {
   };
   close.onclick = done;
   document.addEventListener('keydown', onKey);
+}
+
+// ---------------------------------------------------------------- tutorial
+
+let tutorial = false;
+let notebookSeen = false;
+let coachHidden = false;
+
+async function startTutorial() {
+  tutorial = true;
+  notebookSeen = false;
+  coachHidden = false;
+  activeCase = TUTORIAL;
+  caseMin = validateCase(TUTORIAL).minLocations;
+  planner = null;
+  await showIntro(TUTORIAL);
+  const players = [{ name: NAMES.holmes, character: 'holmes' as const, controller: 'human' as const }];
+  notebooks = [[]];
+  checklists = [{}];
+  state = createGame({ players, solution: solutionOf(TUTORIAL) }, (Date.now() & 0x7fffffff) | 0);
+  syncFigures();
+  view.zoom = baseZoom;
+  centerCamera(true);
+  renderHud();
+  setMood('game');
+  applyAtmosphere();
+}
+
+/** What the tutorial guide says right now, worked out from the state of the game. */
+function coachMessage(): { title: string; body: string } | null {
+  if (!state || state.phase.kind === 'over') return null;
+  const p = state.players[0]!;
+  const ph = state.phase;
+  // Explanations tied to the place the player is in.
+  if (ph.kind === 'choice' && ph.options.includes('badge'))
+    return { title: 'Scotland Yard', body: 'Inspector Lestrade offers you a detective badge. Take it: you cannot present a solution without one. On a later visit he gives you a clue instead.' };
+  if (ph.kind === 'lock')
+    return { title: 'Locking a place', body: 'With a badge you may lock this place, so other detectives need a key to get in. In a race that slows your rivals, but it uses up your badge. Here there are no rivals: keep the badge.' };
+  if (ph.kind === 'choice' && ph.options.includes('key'))
+    return { title: 'The Locksmith', body: 'The locksmith can cut you a key, which opens a locked place or a manhole into the secret tunnels, or tell you what he knows. You may carry one key at a time.' };
+  if (ph.kind === 'choice' && ph.options.some((o) => o.startsWith('cab:')))
+    return { title: 'The Carriage Depot', body: 'Take a cab to any place in London in one move, or ask the cabman for a clue. Cabs are the quickest way across the map.' };
+  if (ph.kind === 'choice' && ph.options.includes('solve'))
+    return { title: 'Present your solution', body: 'Choose “Present your solution” and answer every question. A wrong answer costs your badge, so be sure your notebook leaves only one answer each.' };
+
+  const open = openOptions(TUTORIAL, knownClues(TUTORIAL, p));
+  const ready = Object.values(open).every((s) => s.size === 1);
+  if (p.cluesTaken === 0) {
+    if (ph.kind === 'roll') return { title: '1 · Roll the die', body: 'Press Space, or the Roll button below, to roll the die. The number is how many steps you may walk.' };
+    return { title: '2 · Walk', body: 'Walk with the arrow keys. Red arrows mark the doors: walk into one to go inside. Try the Apothecary, the next building along from 221B. Press Enter to stop early.' };
+  }
+  if (!notebookSeen) return { title: '3 · Your notebook', body: 'You found a clue! Press N to open your notebook. In the solution checklist, click any answer the clue rules out to cross it off.' };
+  if (ready && !p.hasBadge) return { title: '5 · Fetch a badge', body: 'Your notebook leaves one answer to each question. Now you need a Scotland Yard badge to present it. Scotland Yard is at the top left of the map (press M).' };
+  if (ready) return { title: '6 · Back to 221B', body: 'You have the answer and the badge. Walk back to 221B Baker Street, step in, and present your solution.' };
+  return { title: '4 · Investigate', body: 'Visit more places: the Pawnbroker, the Bank and the Newspaper shop are close by. Press M for the map. Not every clue matters, and some only make sense together. Cross off answers as you go.' };
+}
+
+function renderCoach() {
+  document.getElementById('coach')?.remove();
+  if (!tutorial || coachHidden) return;
+  const m = coachMessage();
+  if (!m) return;
+  const c = el('div', '');
+  c.id = 'coach';
+  c.append(el('div', 'coach-head', 'Dr Watson’s notes'), el('h3', '', m.title), el('p', '', m.body));
+  const hide = el('button', 'ghost', 'Hide the notes');
+  hide.onclick = () => {
+    coachHidden = true;
+    renderCoach();
+  };
+  c.appendChild(hide);
+  document.body.appendChild(c);
 }
 
 // ---------------------------------------------------------------- setup

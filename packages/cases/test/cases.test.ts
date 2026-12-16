@@ -21,3 +21,12 @@ describe('casebook', () => {
     expect(plain).toBe('PEARLSINSIDECANARY');
   });
 });
+
+import { TUTORIAL } from '../src';
+describe('tutorial case', () => {
+  it('is fair and solvable from the four places nearest 221B', () => {
+    const r = validateCase(TUTORIAL);
+    expect(r.errors).toEqual([]);
+    expect(r.minLocations).toBe(4);
+  });
+});

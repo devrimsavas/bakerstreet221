@@ -1,6 +1,7 @@
 export * from './types';
 export { validateCase, openOptions, type ValidationResult } from './validate';
 export * from './ai';
+export { TUTORIAL } from './tutorial';
 import { unholyMan } from './book1/01-unholy-man';
 import { silverPatch } from './book1/02-silver-patch';
 import { chameleonsVengeance } from './book1/03-chameleons-vengeance';

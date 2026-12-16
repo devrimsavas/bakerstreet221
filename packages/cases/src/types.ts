@@ -34,7 +34,8 @@ export interface Clue {
 
 export interface Case {
   id: string;
-  book: 1 | 2;
+  /** 0 is the tutorial. */
+  book: 0 | 1 | 2;
   number: number;
   title: string;
   /** Paragraphs shown at the start of the case and in the notebook. */
