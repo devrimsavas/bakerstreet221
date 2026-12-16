@@ -467,7 +467,7 @@ function renderHud() {
   const logBox = el('div', 'log');
   for (const l of log.slice(0, 3)) logBox.appendChild(el('div', '', l));
 
-  hud.append(img, who, die, items, buttons, logBox);
+  hud.append(img, who, die, items, logBox, buttons);
   ui.append(hud);
 }
 
