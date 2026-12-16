@@ -532,33 +532,25 @@ const SCREEN_NAME: Record<ScreenMode, string> = { off: 'Plain', crt: 'CRT', sepi
 const WEATHERS: Weather[] = ['clear', 'fog', 'rain'];
 const WEATHER_NAME: Record<Weather, string> = { clear: 'Clear', fog: 'Fog', rain: 'Rain' };
 
-function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
-  try {
-    const v = localStorage.getItem(key) as T | null;
-    return v && allowed.includes(v) ? v : fallback;
-  } catch {
-    return fallback;
-  }
-}
 function store(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-// Older saves stored the CRT switch on its own.
-let screenMode: ScreenMode = stored('bs221.screen', SCREEN_MODES, (() => { try { return localStorage.getItem('bs221.crt') === '1' ? 'crt' : 'off'; } catch { return 'off'; } })());
-let weather: Weather = stored('bs221.weather', WEATHERS, 'clear');
-let night = stored('bs221.night', ['on', 'off'] as const, 'off') === 'on';
+// Screen, weather and time of day are for this session only: every launch starts plain, clear and in the evening.
+let screenMode: ScreenMode = 'off';
+let weather: Weather = 'clear';
+let night = false;
+try {
+  for (const k of ['bs221.screen', 'bs221.weather', 'bs221.night', 'bs221.crt']) localStorage.removeItem(k);
+} catch { /* storage unavailable */ }
 
 function applyScreen() {
   for (const m of SCREEN_MODES) document.body.classList.toggle(m === 'crt' ? 'crt' : `fx-${m}`, screenMode === m);
-  store('bs221.screen', screenMode);
 }
 function applyAtmosphere() {
   view.weather = weather;
   view.night = night;
   setRain(weather === 'rain' && !!state);
-  store('bs221.weather', weather);
-  store('bs221.night', night ? 'on' : 'off');
 }
 /** Short notice for a keyboard change, unless the settings panel already shows it. */
 function notice(msg: string) {
