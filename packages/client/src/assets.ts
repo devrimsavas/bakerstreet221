@@ -14,10 +14,26 @@ const BUILDINGS: BuildingImage[] = [
   'postoffice', 'station', 'filler_terrace', 'filler_stucco', 'filler_shuttered',
 ];
 
+export const DECOR = [
+  'tree_oak', 'tree_willow', 'tree_plane', 'tree_young',
+  'bush_round', 'hedge', 'bush_wild', 'bush_flower',
+  'lamp', 'lamp_double', 'bench', 'pillarbox',
+  'fence_picket', 'railing', 'flowerbed', 'tallgrass',
+  'grave_1', 'grave_2', 'grave_flat', 'grave_cross',
+  'bridge', 'embankment', 'pier', 'mooring_post', 'rowboat', 'barge',
+  'barrels', 'crates', 'stairs', 'river_lamp', 'bollard',
+] as const;
+export type DecorId = (typeof DECOR)[number];
+
+export const TEXTURES = ['cobble', 'slabs', 'grass', 'dirt'] as const;
+export type TextureId = (typeof TEXTURES)[number];
+
 export const CHARACTERS: CharacterId[] = ['holmes', 'watson', 'lestrade', 'adler'];
 
 export interface Assets {
-  buildings: Partial<Record<BuildingImage, HTMLImageElement>>;
+  buildings: Record<BuildingImage, HTMLImageElement>;
+  decor: Record<DecorId, HTMLImageElement>;
+  textures: Record<TextureId, HTMLImageElement>;
   sprites: Record<CharacterId, HTMLImageElement>;
 }
 
@@ -30,20 +46,20 @@ function load(src: string): Promise<HTMLImageElement> {
   });
 }
 
+async function loadAll<K extends string>(keys: readonly K[], url: (k: K) => string): Promise<Record<K, HTMLImageElement>> {
+  const out = {} as Record<K, HTMLImageElement>;
+  await Promise.all(keys.map(async (k) => (out[k] = await load(url(k)))));
+  return out;
+}
+
 export async function loadAssets(): Promise<Assets> {
-  const buildings: Assets['buildings'] = {};
-  await Promise.all(
-    BUILDINGS.map(async (b) => {
-      buildings[b] = await load(`/assets/buildings/${b}.png`);
-    }),
-  );
-  const sprites = {} as Assets['sprites'];
-  await Promise.all(
-    CHARACTERS.map(async (c) => {
-      sprites[c] = await load(`/assets/sprites/${c}_walk.png`);
-    }),
-  );
-  return { buildings, sprites };
+  const [buildings, decor, textures, sprites] = await Promise.all([
+    loadAll(BUILDINGS, (b) => `/assets/buildings/${b}.png`),
+    loadAll(DECOR, (d) => `/assets/decor/${d}.png`),
+    loadAll(TEXTURES, (t) => `/assets/textures/${t}.png`),
+    loadAll(CHARACTERS, (c) => `/assets/sprites/${c}_walk.png`),
+  ]);
+  return { buildings, decor, textures, sprites };
 }
 
 export const interiorUrl = (l: LocationId) => `/assets/interiors/${l}.webp`;

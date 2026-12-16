@@ -4,39 +4,68 @@ import {
   BLOCK_W,
   COL_STEP,
   DOORS,
+  MANHOLES,
   MAP_H,
   MAP_W,
   ROW_STEP,
-  TILES,
+  doorsOf,
   type Cell,
   type CharacterId,
   type Dir,
   type GameState,
   type LocationId,
 } from '@bakerstreet/engine';
-import type { Assets, BuildingImage } from './assets';
+import type { Assets, BuildingImage, DecorId, TextureId } from './assets';
 
-/** Oblique projection: logical cell size and horizontal shift per row. */
-export const CW = 26;
-export const CH = 30;
-export const SHEAR = 22;
-export const WORLD_W = MAP_W * CW + MAP_H * SHEAR;
-export const WORLD_H = MAP_H * CH;
+// ------------------------------------------------------------------ projection
 
-/** Projects a continuous logical point (u along x, v along y) to world pixels. */
+/** World pixels per logical cell, and horizontal shift per row (oblique view). */
+export const CW = 64;
+export const CH = 56;
+export const SHEAR = 40;
+/** Extra logical cells drawn around the playable map (woods). */
+export const MARGIN = 4;
+
+const OX = MARGIN * CW + (MAP_H + MARGIN) * SHEAR;
+const OY = MARGIN * CH;
+export const WORLD_W = (MAP_W + 2 * MARGIN) * CW + (MAP_H + 2 * MARGIN) * SHEAR;
+export const WORLD_H = (MAP_H + 2 * MARGIN) * CH;
+
+/** Logical point (u along streets, v down) to world pixels. */
 export function project(u: number, v: number): { x: number; y: number } {
-  return { x: u * CW + (MAP_H - v) * SHEAR, y: v * CH };
+  return { x: OX + u * CW - v * SHEAR, y: OY + v * CH };
 }
 
-export const SPRITE_W = 40;
-export const SPRITE_H = 64;
-const SPRITE_SCALE = 0.85;
+/** Puts the context into logical coordinates. */
+function toLogical(ctx: CanvasRenderingContext2D) {
+  ctx.transform(CW, 0, -SHEAR, CH, OX, OY);
+}
+
+// ------------------------------------------------------------------ sprites
+
+export const SPRITE_W = 80;
+export const SPRITE_H = 128;
+const FIGURE_SCALE = 0.85;
 const SPRITE_ROW: Record<Dir, number> = { down: 0, up: 1, left: 2, right: 3 };
+
+/** Common scale for every building, so doors and windows match in size. */
+const BUILDING_SCALE = 0.6;
+
+/** Drawn height in world pixels for each decoration. */
+const DECOR_H: Record<DecorId, number> = {
+  tree_oak: 150, tree_willow: 175, tree_plane: 168, tree_young: 110,
+  bush_round: 50, hedge: 38, bush_wild: 56, bush_flower: 46,
+  lamp: 100, lamp_double: 100, bench: 38, pillarbox: 46,
+  fence_picket: 30, railing: 32, flowerbed: 26, tallgrass: 26,
+  grave_1: 40, grave_2: 46, grave_flat: 28, grave_cross: 46,
+  bridge: 0, embankment: 60, pier: 70, mooring_post: 44, rowboat: 30, barge: 110,
+  barrels: 52, crates: 50, stairs: 60, river_lamp: 100, bollard: 26,
+};
 
 export interface Figure {
   player: number;
   character: CharacterId;
-  /** Logical position, fractional while walking. */
+  /** Logical cell position, fractional while walking. */
   u: number;
   v: number;
   dir: Dir;
@@ -54,314 +83,506 @@ export interface View {
   path: Cell[];
 }
 
-const BLOCK_BUILDING: Partial<Record<string, BuildingImage>> = {
-  filler: 'filler_terrace',
-};
+export const INITIALS: Record<CharacterId, string> = { holmes: 'SH', watson: 'JW', lestrade: 'LS', adler: 'IA' };
 
-function poly(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[]) {
-  ctx.beginPath();
-  ctx.moveTo(pts[0]!.x, pts[0]!.y);
-  for (const p of pts.slice(1)) ctx.lineTo(p.x, p.y);
-  ctx.closePath();
+// ------------------------------------------------------------------ static scene
+
+interface Placed {
+  kind: 'building' | 'decor';
+  img: HTMLImageElement;
+  /** Bottom-centre anchor in logical units. */
+  u: number;
+  v: number;
+  w: number;
+  h: number;
+  flip?: boolean;
+  location?: LocationId;
 }
 
-function cellPoly(x: number, y: number) {
-  return [project(x, y), project(x + 1, y), project(x + 1, y + 1), project(x, y + 1)];
-}
-
-function hash(x: number, y: number): number {
-  let h = (x * 374761393 + y * 668265263) | 0;
+function rand(a: number, b: number, c = 0): number {
+  let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-function drawGround(ctx: CanvasRenderingContext2D, view: View) {
-  for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
-      const t = TILES[y]![x]!;
-      const pts = cellPoly(x, y);
-      if (t === 'street' || t === 'manhole') {
-        poly(ctx, pts);
-        ctx.fillStyle = (x + y) % 2 ? '#8d8576' : '#857d6e';
-        ctx.fill();
-        // Cobble seams.
-        ctx.strokeStyle = 'rgba(60,52,44,0.35)';
-        ctx.lineWidth = 1;
-        const a = project(x, y + 0.5);
-        const b = project(x + 1, y + 0.5);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      } else if (t === 'bridge') {
-        poly(ctx, pts);
-        ctx.fillStyle = '#7a5a3a';
-        ctx.fill();
-        ctx.strokeStyle = '#4a3422';
-        ctx.stroke();
-      } else if (t === 'water') {
-        poly(ctx, pts);
-        ctx.fillStyle = '#284a72';
-        ctx.fill();
-        const w = Math.sin(view.time / 600 + x * 0.9) * 0.15;
-        const a = project(x + 0.2, y + 0.45 + w);
-        const b = project(x + 0.8, y + 0.45 + w);
-        ctx.strokeStyle = 'rgba(160,200,240,0.45)';
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      } else {
-        poly(ctx, pts);
-        ctx.fillStyle = hash(x, y) > 0.5 ? '#3e6431' : '#3a5e2e';
-        ctx.fill();
-      }
-      if (t === 'manhole') {
-        const c = project(x + 0.5, y + 0.5);
-        ctx.fillStyle = '#2b2b30';
-        ctx.beginPath();
-        ctx.ellipse(c.x, c.y, CW * 0.32, CH * 0.26, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#6a6a74';
-        ctx.stroke();
-      }
-      const key = `${x},${y}`;
-      if (view.reachable.has(key)) {
-        poly(ctx, pts);
-        ctx.fillStyle = 'rgba(255,230,150,0.16)';
-        ctx.fill();
-      }
-    }
+const RIVER_V0 = 3 * ROW_STEP;
+const RIVER_V1 = RIVER_V0 + 1;
+const RIVER_U0 = 3 * COL_STEP + 1;
+const BRIDGE_U = 4 * COL_STEP;
+
+class SceneBuilder {
+  items: Placed[] = [];
+  constructor(private a: Assets) {}
+
+  decor(id: DecorId, u: number, v: number, opts: { h?: number; flip?: boolean } = {}) {
+    const img = this.a.decor[id];
+    const h = opts.h ?? DECOR_H[id];
+    const w = (img.width / img.height) * h;
+    this.items.push({ kind: 'decor', img, u, v, w, h, flip: opts.flip });
   }
-  // Walked path.
-  for (const c of view.path) {
-    const p = project(c.x + 0.5, c.y + 0.5);
-    ctx.fillStyle = 'rgba(255,240,200,0.55)';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+
+  /** Places a building with its facade centred on logical u; returns its u-extent. */
+  building(id: BuildingImage, uCentre: number, v: number, location?: LocationId): [number, number] {
+    const img = this.a.buildings[id];
+    const w = img.width * BUILDING_SCALE;
+    const h = img.height * BUILDING_SCALE;
+    // About 80% of the sprite is the facade; the rest is the receding side wall.
+    const facade = (w * 0.8) / CW;
+    const u0 = uCentre - facade / 2;
+    this.items.push({ kind: 'building', img, u: u0 + w / CW / 2, v, w, h, location });
+    return [u0, u0 + w / CW];
+  }
+
+  tree(u: number, v: number, seed: number) {
+    const kinds: DecorId[] = ['tree_oak', 'tree_plane', 'tree_willow', 'tree_oak', 'tree_young'];
+    const k = kinds[Math.floor(rand(seed, 3) * kinds.length)]!;
+    this.decor(k, u, v, { h: DECOR_H[k] * (0.8 + rand(seed, 9) * 0.35), flip: rand(seed, 5) > 0.5 });
+  }
+
+  bush(u: number, v: number, seed: number) {
+    const kinds: DecorId[] = ['bush_round', 'bush_wild', 'bush_flower', 'bush_round'];
+    this.decor(kinds[Math.floor(rand(seed, 7) * kinds.length)]!, u, v, { flip: rand(seed, 2) > 0.5 });
   }
 }
 
-function drawDoors(ctx: CanvasRenderingContext2D, locks: GameState['locks']) {
-  for (const d of DOORS) {
-    const { x, y } = d.cell;
-    const delta = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[d.dir];
-    const c = project(x + 0.5, y + 0.5);
-    const tip = project(x + 0.5 + delta[0]! * 0.45, y + 0.5 + delta[1]! * 0.45);
-    const back = project(x + 0.5 - delta[0]! * 0.35, y + 0.5 - delta[1]! * 0.35);
-    const ang = Math.atan2(tip.y - back.y, tip.x - back.x);
-    const len = Math.hypot(tip.x - back.x, tip.y - back.y);
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    ctx.rotate(ang);
-    ctx.fillStyle = locks[d.location] !== undefined ? '#5a7bd8' : '#e8544a';
-    ctx.strokeStyle = '#3a1410';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(len * 0.5, 0);
-    ctx.lineTo(0, -7);
-    ctx.lineTo(0, -3);
-    ctx.lineTo(-len * 0.5, -3);
-    ctx.lineTo(-len * 0.5, 3);
-    ctx.lineTo(0, 3);
-    ctx.lineTo(0, 7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-}
+function buildScene(a: Assets): Placed[] {
+  const s = new SceneBuilder(a);
 
-interface Drawable {
-  key: number;
-  draw: () => void;
-}
-
-function blockFront(r: number, c: number) {
-  const x0 = c * COL_STEP + 1;
-  const vb = r * ROW_STEP + 1 + BLOCK_H;
-  return { left: project(x0, vb), right: project(x0 + BLOCK_W, vb), x0, vb };
-}
-
-function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, s: number) {
-  ctx.fillStyle = '#4a3020';
-  ctx.fillRect(x - 1.5, y - 8 * s, 3, 8 * s);
-  ctx.fillStyle = '#2f5a2a';
-  ctx.beginPath();
-  ctx.arc(x, y - 12 * s, 8 * s, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#3f7436';
-  ctx.beginPath();
-  ctx.arc(x - 2 * s, y - 14 * s, 5 * s, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function parkDrawables(r: number, c: number, ctx: CanvasRenderingContext2D): Drawable[] {
-  const x0 = c * COL_STEP + 1;
-  const y0 = r * ROW_STEP + 1;
-  const out: Drawable[] = [];
-  out.push({
-    key: y0 - 0.5,
-    draw: () => {
-      // Winding path and pond.
-      ctx.strokeStyle = '#b49a6a';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      const a = project(x0 - 0.2, y0 + 1.5);
-      const m = project(x0 + 2.5, y0 + 0.8);
-      const b = project(x0 + 2.5, y0 - 0.2);
-      ctx.moveTo(a.x, a.y);
-      ctx.quadraticCurveTo(m.x, m.y + 20, b.x, b.y);
-      ctx.stroke();
-      const p = project(x0 + 4.4, y0 + 2);
-      ctx.fillStyle = '#3d6c9a';
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, 24, 11, 0, 0, Math.PI * 2);
-      ctx.fill();
-    },
-  });
-  for (let i = 0; i < 7; i++) {
-    const u = x0 + 0.5 + hash(i, 7) * (BLOCK_W - 1);
-    const v = y0 + 0.4 + hash(i, 13) * (BLOCK_H - 0.6);
-    out.push({ key: v, draw: () => { const p = project(u, v); drawTree(ctx, p.x, p.y, 1); } });
-  }
-  return out;
-}
-
-export function render(
-  ctx: CanvasRenderingContext2D,
-  assets: Assets,
-  state: GameState,
-  figures: Figure[],
-  view: View,
-) {
-  const { canvas } = ctx;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#24381f';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.camX * view.zoom, -view.camY * view.zoom);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  drawGround(ctx, view);
-  drawDoors(ctx, state.locks);
-
-  const drawables: Drawable[] = [];
   BLOCKS.forEach((row, r) =>
     row.forEach((content, c) => {
-      if (content === 'park') {
-        drawables.push(...parkDrawables(r, c, ctx));
+      const x0 = c * COL_STEP + 1;
+      const y0 = r * ROW_STEP + 1;
+      const x1 = x0 + BLOCK_W;
+      const front = y0 + BLOCK_H - 0.22;
+      const seed = r * 10 + c;
+
+      if (content === 'grass' && r === 0) {
+        // Churchyard.
+        const g: DecorId[] = ['grave_1', 'grave_2', 'grave_cross', 'grave_flat'];
+        for (let i = 0; i < 4; i++)
+          for (let j = 0; j < 3; j++)
+            s.decor(g[Math.floor(rand(i, j, 4) * 4)]!, x0 + 1.1 + i * 1.1 + rand(i, j) * 0.2, y0 + 0.9 + j * 0.75);
+        s.tree(x0 + 0.4, y0 + 0.5, 101);
+        s.tree(x1 - 0.4, y0 + 0.6, 102);
+        for (let u = x0 + 0.5; u < x1 - 0.3; u += 1.45) s.decor('railing', u + 0.6, front + 0.12);
         return;
       }
       if (content === 'grass') {
-        const x0 = c * COL_STEP + 1;
-        const y0 = r * ROW_STEP + 1;
-        for (let i = 0; i < 4; i++) {
-          const u = x0 + 0.6 + hash(r * 9 + i, c) * (BLOCK_W - 1.2);
-          const v = y0 + 0.5 + hash(c * 5 + i, r) * (BLOCK_H - 0.8);
-          drawables.push({ key: v, draw: () => { const p = project(u, v); drawTree(ctx, p.x, p.y, 1.1); } });
-        }
+        // Small garden square.
+        s.tree(x0 + 1.0, y0 + 0.7, 201);
+        s.tree(x0 + 3.2, y0 + 0.5, 202);
+        s.tree(x1 - 0.8, y0 + 0.9, 203);
+        s.decor('flowerbed', x0 + 2.2, y0 + 1.9);
+        s.decor('flowerbed', x0 + 4.4, y0 + 2.1);
+        s.decor('bench', x0 + 3.3, y0 + 2.6);
+        s.bush(x0 + 0.6, front, 204);
+        s.bush(x1 - 0.5, front, 205);
+        s.decor('lamp', x0 + 1.4, front + 0.1);
         return;
       }
-      const imgKey = (BLOCK_BUILDING[content] ?? content) as BuildingImage;
-      const img = assets.buildings[imgKey];
-      if (!img) return;
-      const front = blockFront(r, c);
-      const blockPx = front.right.x - front.left.x;
-      const scale = Math.min(1.12, (blockPx * 1.02) / img.width);
-      const w = img.width * scale;
-      const h = img.height * scale;
-      const x = front.left.x + (blockPx - w * 0.8) / 2;
-      const y = front.left.y - h + 2;
-      drawables.push({
-        key: front.vb - 0.5,
-        draw: () => {
-          // Fade buildings that hide a figure standing behind them.
-          const hides = figures.some((f) => {
-            if (f.v >= front.vb - 0.5) return false;
-            const p = project(f.u + 0.5, f.v + 0.5);
-            return p.x > x && p.x < x + w && p.y > y && p.y - SPRITE_H * SPRITE_SCALE < y + h;
-          });
-          ctx.globalAlpha = hides ? 0.45 : 1;
-          ctx.drawImage(img, x, y, w, h);
-          ctx.globalAlpha = 1;
-          const loc = content as LocationId;
-          const owner = state.locks[loc];
-          if (owner !== undefined) drawLockBadge(ctx, x + w * 0.4, y + 8, initialsOf(state, owner));
-        },
-      });
+      if (content === 'park') {
+        const trees: [number, number][] = [[0.6, 0.4], [1.4, 0.3], [4.5, 0.35], [5.5, 0.6], [5.6, 1.6], [0.5, 2.5], [3.4, 2.7], [4.6, 2.8]];
+        trees.forEach(([du, dv], i) => s.tree(x0 + du, y0 + dv, 300 + i));
+        s.bush(x0 + 2.0, y0 + 0.5, 310);
+        s.bush(x0 + 5.4, y0 + 2.5, 311);
+        s.bush(x0 + 0.9, y0 + 1.6, 312);
+        s.decor('bench', x0 + 2.6, y0 + 2.0);
+        s.decor('bench', x0 + 1.4, y0 + 1.0);
+        s.decor('lamp_double', x0 + 3.0, y0 + 1.1);
+        s.decor('lamp', x0 + 0.9, y0 + 2.2);
+        s.decor('tallgrass', x0 + 4.0, y0 + 2.1);
+        return;
+      }
+      if (content === 'dock') {
+        s.building('dock', x0 + 4.2, front, 'dock');
+        s.decor('barrels', x0 + 1.0, y0 + 1.0);
+        s.decor('crates', x0 + 1.9, y0 + 0.8);
+        s.decor('bollard', x0 + 0.6, y0 + 0.3);
+        s.decor('bollard', x0 + 2.6, y0 + 0.3);
+        s.decor('mooring_post', x0 + 1.6, y0 + 0.35);
+        s.decor('barrels', x0 + 1.5, y0 + 2.3, { h: 44 });
+        s.decor('river_lamp', x0 + 0.3, front + 0.1);
+        return;
+      }
+
+      // A building block.
+      const main = (content === 'filler' ? 'filler_terrace' : content) as BuildingImage;
+      const loc =
+        content === 'filler' || content === 'postoffice' || content === 'station' ? undefined : (content as LocationId);
+      const bottomDoor = loc ? doorsOf(loc).find((d) => d.dir === 'up') : undefined;
+      const centre = bottomDoor ? bottomDoor.cell.x + 0.5 : x0 + BLOCK_W / 2;
+      const [b0, b1] = s.building(main, centre, front, loc);
+
+      // Neighbouring houses fill the street front.
+      const fillers: BuildingImage[] = ['filler_stucco', 'filler_shuttered', 'filler_terrace'];
+      const filler = fillers[Math.floor(rand(seed, 11) * fillers.length)]!;
+      const fw = ((a.buildings[filler].width * BUILDING_SCALE) / CW) * 0.8;
+      if (x1 - b1 > fw + 0.15) s.building(filler, b1 + fw / 2 + 0.1, front);
+      else if (x1 - b1 > 0.8) s.bush(x1 - 0.45, front, seed + 50);
+      const other = fillers[(seed + 1) % 3]!;
+      const ow = ((a.buildings[other].width * BUILDING_SCALE) / CW) * 0.8;
+      if (b0 - x0 > ow + 0.15) s.building(other, b0 - ow / 2 - 0.25, front);
+      else if (b0 - x0 > 0.8) s.bush(x0 + 0.45, front, seed + 60);
+
+      if (content === 'postoffice') s.decor('pillarbox', centre + 1.8, front + 0.15);
+      if (content === 'bakerstreet') s.decor('fence_picket', x0 + 0.7, front + 0.15);
+      if ((r + c) % 2 === 0) s.decor('lamp', x0 + 0.15, front + 0.18);
     }),
   );
 
-  const byCell = new Map<string, number>();
-  for (const f of figures) {
-    const k = `${Math.round(f.u)},${Math.round(f.v)}`;
-    const n = byCell.get(k) ?? 0;
-    byCell.set(k, n + 1);
-    const offset = [0, 15, -15, 30][n] ?? 0;
-    drawables.push({ key: f.v + 0.6 + (f.active ? 0.01 : 0), draw: () => drawFigure(ctx, assets, f, view.time, offset) });
+  // River banks.
+  for (let u = RIVER_U0 + 0.1; u < MAP_W + MARGIN; u += 3.1) {
+    if (u > BRIDGE_U - 3.2 && u < BRIDGE_U + 0.9) continue;
+    s.decor('embankment', u + 1.55, RIVER_V0 + 0.18, { h: 52 });
+  }
+  for (let u = RIVER_U0 + 0.2; u < MAP_W + MARGIN; u += 1.45) {
+    if (u > BRIDGE_U - 1.4 && u < BRIDGE_U + 1.1) continue;
+    s.decor('railing', u + 0.7, RIVER_V1 + 0.06, { h: 26 });
+  }
+  s.decor('pier', RIVER_U0 + 1.9, RIVER_V1 + 0.12, { h: 62 });
+  s.decor('rowboat', RIVER_U0 + 4.3, RIVER_V0 + 0.75);
+  s.decor('barge', BRIDGE_U + 3.4, RIVER_V0 + 0.85, { h: 96 });
+  s.decor('rowboat', BRIDGE_U + 6.0, RIVER_V0 + 0.7, { flip: true });
+
+  // Woods around the map, filling the whole visible world.
+  let n = 0;
+  for (let v = -MARGIN + 0.4; v < MAP_H + MARGIN + 0.4; v += 0.85) {
+    const uMin = (v * SHEAR - OX) / CW - 1;
+    const uMax = (WORLD_W - OX + v * SHEAR) / CW + 1;
+    for (let u = uMin; u < uMax; u += 1.05) {
+      const nearX = u > -1.1 && u < MAP_W + 0.9;
+      const nearY = v > -0.6 && v < MAP_H + 0.4;
+      const inRiver = u > MAP_W && v > RIVER_V0 - 0.6 && v < RIVER_V1 + 0.9;
+      if ((nearX && nearY) || inRiver) continue;
+      n++;
+      if (rand(n, 1) < 0.25) continue;
+      const du = (rand(n, 2) - 0.5) * 0.6;
+      const dv = (rand(n, 3) - 0.5) * 0.4;
+      // Just south of the map only low shrubs, so the bottom street stays visible.
+      const southBand = v > MAP_H && v < MAP_H + 2.2 && u > -1 && u < MAP_W + 1;
+      if (southBand) {
+        if (rand(n, 6) < 0.5) s.bush(u + du, v + dv, n);
+        else s.decor(rand(n, 8) < 0.5 ? 'tallgrass' : 'flowerbed', u + du, v + dv);
+      } else if (rand(n, 4) < 0.22) s.bush(u + du, v + dv, n);
+      else s.tree(u + du, v + dv, n);
+    }
+  }
+  return s.items;
+}
+
+// ------------------------------------------------------------------ ground (cached)
+
+function pattern(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cells: number): CanvasPattern {
+  const p = ctx.createPattern(img, 'repeat')!;
+  const k = cells / img.width;
+  p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
+  return p;
+}
+
+function buildGround(a: Assets): HTMLCanvasElement {
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(WORLD_W);
+  cv.height = Math.ceil(WORLD_H);
+  const g = cv.getContext('2d')!;
+  toLogical(g);
+  const tex = (t: TextureId, cells: number) => pattern(g, a.textures[t], cells);
+
+  // Lawn everywhere, cobbles on the map.
+  g.fillStyle = tex('grass', 3.2);
+  g.fillRect(-60, -MARGIN - 2, MAP_W + 120, MAP_H + 2 * MARGIN + 4);
+  g.fillStyle = tex('cobble', 2.6);
+  g.fillRect(0, 0, MAP_W, MAP_H);
+
+  BLOCKS.forEach((row, r) =>
+    row.forEach((content, c) => {
+      const x0 = c * COL_STEP + 1;
+      const y0 = r * ROW_STEP + 1;
+      // Pavement ring and kerb.
+      g.fillStyle = tex('slabs', 2.2);
+      g.fillRect(x0, y0, BLOCK_W, BLOCK_H);
+      if (content !== 'dock') {
+        g.fillStyle = tex('grass', 3.2);
+        g.fillRect(x0 + 0.3, y0 + 0.24, BLOCK_W - 0.6, BLOCK_H - 0.48);
+      }
+      g.strokeStyle = 'rgba(40,34,28,0.75)';
+      g.lineWidth = 0.05;
+      g.strokeRect(x0, y0, BLOCK_W, BLOCK_H);
+      g.strokeStyle = 'rgba(230,220,200,0.35)';
+      g.lineWidth = 0.025;
+      g.strokeRect(x0 + 0.04, y0 + 0.04, BLOCK_W - 0.08, BLOCK_H - 0.08);
+
+      if (content === 'park') {
+        g.strokeStyle = tex('dirt', 2);
+        g.lineCap = 'round';
+        g.lineWidth = 0.55;
+        g.beginPath();
+        g.moveTo(x0 + 2.5, y0 - 0.2);
+        g.bezierCurveTo(x0 + 2.8, y0 + 1.4, x0 + 0.9, y0 + 0.4, x0 - 0.2, y0 + 1.5);
+        g.stroke();
+        g.fillStyle = '#2f5d8c';
+        g.beginPath();
+        g.ellipse(x0 + 4.4, y0 + 1.55, 0.95, 0.55, 0, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = 'rgba(120,100,70,0.8)';
+        g.lineWidth = 0.08;
+        g.stroke();
+      }
+    }),
+  );
+
+  // The Thames.
+  const water = g.createLinearGradient(0, RIVER_V0, 0, RIVER_V1 + 0.3);
+  water.addColorStop(0, '#1d3d63');
+  water.addColorStop(1, '#2f5f8f');
+  g.fillStyle = water;
+  g.fillRect(RIVER_U0, RIVER_V0 + 0.05, MAP_W + MARGIN - RIVER_U0 + 3, 1.0);
+  // Bridge deck.
+  g.fillStyle = '#6b4a2c';
+  g.fillRect(BRIDGE_U + 0.06, RIVER_V0 - 0.1, 0.88, 1.25);
+  g.strokeStyle = 'rgba(40,24,12,0.7)';
+  g.lineWidth = 0.025;
+  for (let v = RIVER_V0 - 0.1; v < RIVER_V1 + 0.15; v += 0.12) {
+    g.beginPath();
+    g.moveTo(BRIDGE_U + 0.06, v);
+    g.lineTo(BRIDGE_U + 0.94, v);
+    g.stroke();
   }
 
-  drawables.sort((a, b) => a.key - b.key).forEach((d) => d.draw());
+  // Manholes.
+  for (const m of MANHOLES) {
+    g.fillStyle = '#26282e';
+    g.beginPath();
+    g.ellipse(m.cell.x + 0.5, m.cell.y + 0.5, 0.34, 0.3, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#7a7c86';
+    g.lineWidth = 0.05;
+    g.stroke();
+    g.strokeStyle = 'rgba(140,140,150,0.6)';
+    g.lineWidth = 0.025;
+    for (let i = -2; i <= 2; i++) {
+      g.beginPath();
+      g.moveTo(m.cell.x + 0.5 + i * 0.1, m.cell.y + 0.25);
+      g.lineTo(m.cell.x + 0.5 + i * 0.1, m.cell.y + 0.75);
+      g.stroke();
+    }
+  }
+  return cv;
 }
 
-function initialsOf(state: GameState, player: number): string {
-  return INITIALS[state.players[player]!.character];
-}
+// ------------------------------------------------------------------ renderer
 
-export const INITIALS: Record<CharacterId, string> = { holmes: 'SH', watson: 'JW', lestrade: 'LS', adler: 'IA' };
+type DrawItem = { key: number; draw: () => void };
+
+export class Renderer {
+  private ground: HTMLCanvasElement;
+  private scene: Placed[];
+
+  constructor(private a: Assets) {
+    this.ground = buildGround(a);
+    this.scene = buildScene(a);
+  }
+
+  draw(ctx: CanvasRenderingContext2D, state: GameState, figures: Figure[], view: View) {
+    const { canvas } = ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#16240f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.camX * view.zoom, -view.camY * view.zoom);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.ground, 0, 0);
+
+    // Water sparkle, highlights and door arrows are painted on the ground plane.
+    ctx.save();
+    toLogical(ctx);
+    this.drawWater(ctx, view.time);
+    this.drawHighlights(ctx, view);
+    this.drawDoors(ctx, state);
+    ctx.restore();
+
+    // Depth-sorted objects.
+    const list: DrawItem[] = [];
+    for (const p of this.scene) list.push({ key: p.v, draw: () => this.drawPlaced(ctx, p, figures, state) });
+    this.bridgeRails(list, ctx);
+    const stack = new Map<string, number>();
+    for (const f of figures) {
+      const k = `${Math.round(f.u)},${Math.round(f.v)}`;
+      const n = stack.get(k) ?? 0;
+      stack.set(k, n + 1);
+      const offset = [0, 24, -24, 48][n] ?? 0;
+      list.push({ key: f.v + 0.72 + (f.active ? 0.001 : 0), draw: () => this.drawFigure(ctx, f, view.time, offset) });
+    }
+    list.sort((p, q) => p.key - q.key).forEach((d) => d.draw());
+  }
+
+  private drawWater(ctx: CanvasRenderingContext2D, t: number) {
+    ctx.strokeStyle = 'rgba(170,205,240,0.45)';
+    ctx.lineWidth = 0.03;
+    const span = MAP_W + MARGIN - RIVER_U0 + 2;
+    for (let i = 0; i < 70; i++) {
+      const u = RIVER_U0 + ((i * 1.37 + t / 3000) % span);
+      if (u > BRIDGE_U - 0.05 && u < BRIDGE_U + 1.05) continue;
+      const v = RIVER_V0 + 0.2 + ((i * 0.618) % 0.7);
+      const w = 0.25 + 0.15 * Math.sin(t / 700 + i);
+      ctx.beginPath();
+      ctx.moveTo(u, v);
+      ctx.lineTo(u + w, v);
+      ctx.stroke();
+    }
+  }
+
+  private drawHighlights(ctx: CanvasRenderingContext2D, view: View) {
+    ctx.fillStyle = 'rgba(255,225,140,0.18)';
+    for (const k of view.reachable) {
+      const [x, y] = k.split(',').map(Number) as [number, number];
+      ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
+    }
+    ctx.fillStyle = 'rgba(255,240,200,0.7)';
+    for (const c of view.path) {
+      ctx.beginPath();
+      ctx.ellipse(c.x + 0.5, c.y + 0.5, 0.08, 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Arrows painted on the pavement, like the original. Blue when locked. */
+  private drawDoors(ctx: CanvasRenderingContext2D, state: GameState) {
+    for (const d of DOORS) {
+      const angle = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 }[d.dir];
+      ctx.save();
+      ctx.translate(d.cell.x + 0.5, d.cell.y + 0.5);
+      ctx.rotate(angle);
+      ctx.fillStyle = state.locks[d.location] !== undefined ? 'rgba(80,120,230,0.92)' : 'rgba(230,80,64,0.92)';
+      ctx.strokeStyle = 'rgba(60,16,10,0.8)';
+      ctx.lineWidth = 0.03;
+      ctx.beginPath();
+      ctx.moveTo(0.42, 0);
+      ctx.lineTo(0.02, -0.3);
+      ctx.lineTo(0.02, -0.12);
+      ctx.lineTo(-0.38, -0.12);
+      ctx.lineTo(-0.38, 0.12);
+      ctx.lineTo(0.02, 0.12);
+      ctx.lineTo(0.02, 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private bridgeRails(list: DrawItem[], ctx: CanvasRenderingContext2D) {
+    for (const side of [0.06, 0.94]) {
+      list.push({
+        key: side < 0.5 ? RIVER_V0 - 0.2 : RIVER_V1 + 0.3,
+        draw: () => {
+          const pts: { x: number; y: number }[] = [];
+          for (let i = 0; i <= 12; i++) {
+            const t = i / 12;
+            const p = project(BRIDGE_U + side, RIVER_V0 - 0.1 + t * 1.25);
+            pts.push({ x: p.x, y: p.y - 26 - Math.sin(t * Math.PI) * 8 });
+          }
+          ctx.strokeStyle = '#2a2a30';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+          ctx.stroke();
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i <= 12; i += 2) {
+            const base = project(BRIDGE_U + side, RIVER_V0 - 0.1 + (i / 12) * 1.25);
+            ctx.beginPath();
+            ctx.moveTo(base.x, base.y);
+            ctx.lineTo(pts[i]!.x, pts[i]!.y);
+            ctx.stroke();
+          }
+          for (const end of [0, 12]) {
+            const p = pts[end]!;
+            ctx.fillStyle = '#9a948a';
+            ctx.fillRect(p.x - 5, p.y - 6, 10, 32);
+          }
+        },
+      });
+    }
+  }
+
+  private drawPlaced(ctx: CanvasRenderingContext2D, p: Placed, figures: Figure[], state: GameState) {
+    const b = project(p.u, p.v);
+    const x = b.x - p.w / 2;
+    const y = b.y - p.h;
+    let alpha = 1;
+    if (p.kind === 'building' || p.h > 90) {
+      const hides = figures.some((f) => {
+        if (f.v + 0.6 >= p.v) return false;
+        const q = project(f.u + 0.5, f.v + 0.6);
+        // Only when the figure's feet are inside the picture, not just its head behind a roof.
+        return q.x > x + p.w * 0.05 && q.x < x + p.w * 0.95 && q.y > y + p.h * 0.25 && q.y < b.y;
+      });
+      if (hides) alpha = 0.5;
+    }
+    ctx.globalAlpha = alpha;
+    if (p.flip) {
+      ctx.save();
+      ctx.translate(x + p.w, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(p.img, 0, 0, p.w, p.h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(p.img, x, y, p.w, p.h);
+    }
+    ctx.globalAlpha = 1;
+    if (p.location && state.locks[p.location] !== undefined) {
+      const owner = state.players[state.locks[p.location]!]!;
+      drawLockBadge(ctx, b.x - p.w * 0.1, y + 18, INITIALS[owner.character]);
+    }
+  }
+
+  private drawFigure(ctx: CanvasRenderingContext2D, f: Figure, time: number, offset: number) {
+    const img = this.a.sprites[f.character];
+    const p = project(f.u + 0.5, f.v + 0.6);
+    const px = p.x + offset;
+    const py = p.y;
+    const frame = f.walking ? 1 + (Math.floor(time / 140) % 2) : 0;
+    const w = SPRITE_W * FIGURE_SCALE;
+    const h = SPRITE_H * FIGURE_SCALE;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(px, py - 2, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (f.active) {
+      ctx.strokeStyle = 'rgba(255,224,130,0.95)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(px, py - 2, 22, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.drawImage(img, frame * SPRITE_W, SPRITE_ROW[f.dir] * SPRITE_H, SPRITE_W, SPRITE_H, px - w / 2, py - h, w, h);
+
+    // Initials plate, so players never depend on colour alone.
+    ctx.font = '15px "IM Fell English SC", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = f.active ? '#e8c873' : 'rgba(24,18,12,0.85)';
+    ctx.fillRect(px - 15, py + 4, 30, 17);
+    ctx.fillStyle = f.active ? '#1a120a' : '#eadcbc';
+    ctx.fillText(f.initials, px, py + 17);
+  }
+}
 
 function drawLockBadge(ctx: CanvasRenderingContext2D, x: number, y: number, label: string) {
-  ctx.fillStyle = '#2a3f8a';
+  ctx.fillStyle = '#25398a';
   ctx.strokeStyle = '#d8c070';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(x, y - 9);
-  ctx.lineTo(x + 9, y - 5);
-  ctx.lineTo(x + 7, y + 7);
-  ctx.lineTo(x, y + 11);
-  ctx.lineTo(x - 7, y + 7);
-  ctx.lineTo(x - 9, y - 5);
+  ctx.moveTo(x, y - 16);
+  ctx.lineTo(x + 15, y - 9);
+  ctx.lineTo(x + 12, y + 11);
+  ctx.lineTo(x, y + 18);
+  ctx.lineTo(x - 12, y + 11);
+  ctx.lineTo(x - 15, y - 9);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = '#f0e0b0';
-  ctx.font = '9px VT323, monospace';
+  ctx.font = '14px "IM Fell English SC", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText(label, x, y + 4);
-}
-
-function drawFigure(ctx: CanvasRenderingContext2D, assets: Assets, f: Figure, time: number, offset: number) {
-  const img = assets.sprites[f.character];
-  const p = project(f.u + 0.5, f.v + 0.5);
-  const px = p.x + offset;
-  const py = p.y + 4;
-  const frame = f.walking ? 1 + (Math.floor(time / 120) % 2) : 0;
-  const w = SPRITE_W * SPRITE_SCALE;
-  const h = SPRITE_H * SPRITE_SCALE;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath();
-  ctx.ellipse(px, py, 7, 3, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (f.active) {
-    ctx.strokeStyle = 'rgba(255,230,140,0.9)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(px, py, 10, 4.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  ctx.drawImage(img, frame * SPRITE_W, SPRITE_ROW[f.dir] * SPRITE_H, SPRITE_W, SPRITE_H, px - w / 2, py - h + 1, w, h);
-
-  // Initials tag, so players never depend on colour alone.
-  ctx.font = '10px VT323, monospace';
-  ctx.textAlign = 'center';
-  const tw = 14;
-  ctx.fillStyle = f.active ? '#f3dc8c' : 'rgba(20,16,12,0.8)';
-  ctx.fillRect(px - tw / 2, py + 3, tw, 9);
-  ctx.fillStyle = f.active ? '#1a120a' : '#e8dcc0';
-  ctx.fillText(f.initials, px, py + 10);
+  ctx.fillText(label, x, y + 5);
 }

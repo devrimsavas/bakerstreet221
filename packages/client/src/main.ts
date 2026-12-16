@@ -15,7 +15,10 @@ import {
   type LocationId,
 } from '@bakerstreet/engine';
 import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Assets } from './assets';
-import { INITIALS, project, render, WORLD_H, WORLD_W, type Figure, type View } from './render';
+import '@fontsource/im-fell-english/400.css';
+import '@fontsource/im-fell-english/400-italic.css';
+import '@fontsource/im-fell-english-sc/400.css';
+import { INITIALS, project, Renderer, WORLD_H, WORLD_W, type Figure, type View } from './render';
 
 const NAMES: Record<CharacterId, string> = {
   holmes: 'Sherlock Holmes',
@@ -29,6 +32,8 @@ const ctx = canvas.getContext('2d')!;
 const ui = document.getElementById('ui')!;
 
 let assets: Assets;
+let renderer: Renderer;
+let overview = false;
 let state: GameState | null = null;
 let figures: Figure[] = [];
 let busy = false;
@@ -36,7 +41,7 @@ let busy = false;
 let queued: Action | null = null;
 let lastRoll: number | null = null;
 const log: string[] = [];
-const view: View = { camX: 0, camY: 0, zoom: 2, time: 0, reachable: new Set(), path: [] };
+const view: View = { camX: 0, camY: 0, zoom: 1, time: 0, reachable: new Set(), path: [] };
 
 // ---------------------------------------------------------------- helpers
 
@@ -254,6 +259,7 @@ function showScene(): Promise<void> {
   return new Promise((resolve) => {
     const o = overlay('scene');
     const box = el('div', 'scene-box');
+    const frameEl = el('div', 'scene-frame');
     const img = el('img', 'scene-img');
     img.src = interiorUrl(sc.location);
     const panel = el('div', 'scene-panel');
@@ -300,7 +306,8 @@ function showScene(): Promise<void> {
       document.addEventListener('keydown', onKey);
     }
     panel.appendChild(buttons);
-    box.append(img, panel);
+    frameEl.appendChild(img);
+    box.append(frameEl, panel);
     o.appendChild(box);
   });
 }
@@ -356,14 +363,27 @@ function renderHud() {
   hud.id = 'hud';
   const img = el('img', 'portrait');
   img.src = portraitUrl(p.character);
-  const info = el('div', 'info');
-  info.append(el('div', 'name', p.name));
+
+  const who = el('div', 'who');
+  who.append(el('div', 'name', p.name));
   const ph = state.phase;
-  const steps =
-    ph.kind === 'move' ? `Rolled ${ph.roll} · steps left ${ph.roll - (ph.path.length - 1)}` : ph.kind === 'roll' ? 'Roll the die' : '';
-  info.append(el('div', 'line', steps));
-  info.append(el('div', 'line', `Key: ${p.hasKey ? 'yes' : 'no'}   Badge: ${p.hasBadge ? 'yes' : 'no'}   Clues: ${p.cluesTaken}`));
-  if (lastRoll !== null && ph.kind !== 'roll') info.append(el('div', 'die', String(lastRoll)));
+  const status =
+    ph.kind === 'move'
+      ? `Moves left: ${ph.roll - (ph.path.length - 1)}`
+      : ph.kind === 'roll'
+        ? 'Roll the die'
+        : '';
+  who.append(el('div', 'status', status));
+
+  const die = el('div', 'die', lastRoll !== null && ph.kind !== 'roll' ? String(lastRoll) : '–');
+
+  const items = el('div', 'items');
+  const item = (label: string, on: boolean) => {
+    const d = el('div', `item ${on ? 'on' : 'off'}`, label);
+    d.title = on ? `${label}: carried` : `${label}: none`;
+    return d;
+  };
+  items.append(item('Key', p.hasKey), item('Badge', p.hasBadge), el('div', 'clues', `Clues ${p.cluesTaken}`));
 
   const buttons = el('div', 'buttons');
   const legal = legalActions(state).map((a) => a.type);
@@ -372,21 +392,23 @@ function renderHud() {
     b.onclick = () => void doAction(a);
     buttons.appendChild(b);
   };
-  if (legal.includes('roll')) add('Roll (Space)', { type: 'roll' });
-  if (legal.includes('endMove')) add('End move (Enter)', { type: 'endMove' });
-  if (legal.includes('enterTunnel')) add('Enter tunnel (T)', { type: 'enterTunnel' });
-  info.appendChild(buttons);
+  if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
+  if (legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
+  if (legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
+  const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
+  map.onclick = toggleOverview;
+  buttons.appendChild(map);
 
   const logBox = el('div', 'log');
-  for (const l of log) logBox.appendChild(el('div', '', l));
+  for (const l of log.slice(0, 3)) logBox.appendChild(el('div', '', l));
 
-  const help = el('div', 'help', 'Arrows: walk · step through a red arrow to enter');
-  hud.append(img, info);
+  hud.append(img, who, die, items, buttons, logBox);
   ui.append(hud);
-  document.getElementById('logbox')?.remove();
-  logBox.id = 'logbox';
-  logBox.appendChild(help);
-  ui.append(logBox);
+}
+
+function toggleOverview() {
+  overview = !overview;
+  renderHud();
 }
 
 // ---------------------------------------------------------------- setup
@@ -423,6 +445,7 @@ function showSetup() {
     }));
     state = createGame({ players }, (Date.now() & 0x7fffffff) | 0);
     syncFigures();
+    view.zoom = baseZoom;
     centerCamera(true);
     renderHud();
   };
@@ -447,6 +470,8 @@ document.addEventListener('keydown', (ev) => {
     void doAction({ type: 'endMove' });
   } else if (ev.key === 't' || ev.key === 'T') {
     void doAction({ type: 'enterTunnel' });
+  } else if (ev.key === 'm' || ev.key === 'M') {
+    toggleOverview();
   }
 });
 
@@ -454,28 +479,45 @@ function resize() {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.floor(window.innerWidth * dpr);
   canvas.height = Math.floor(window.innerHeight * dpr);
-  view.zoom = Math.max(1.3 * dpr, Math.min(3.2 * dpr, canvas.height / (WORLD_H + 260)));
+  baseZoom = canvas.width / (2.9 * 7 * 64);
 }
+let baseZoom = 1;
 window.addEventListener('resize', resize);
+
+const HUD_H = 150;
 
 function centerCamera(snap = false) {
   if (!state) return;
-  const f = figures.find((x) => x.player === state!.current);
-  if (!f) return;
-  const p = project(f.u + 0.5, f.v + 0.5);
-  const vw = canvas.width / view.zoom;
-  const vh = canvas.height / view.zoom;
-  const tx = Math.max(-60, Math.min(WORLD_W - vw + 60, p.x - vw / 2));
-  const ty = Math.max(-120, Math.min(WORLD_H - vh + 150, p.y - vh / 2));
-  view.camX = snap ? tx : view.camX + (tx - view.camX) * 0.12;
-  view.camY = snap ? ty : view.camY + (ty - view.camY) * 0.12;
+  const dpr = window.devicePixelRatio || 1;
+  const usableH = canvas.height - HUD_H * dpr;
+  let tz: number;
+  let tx: number;
+  let ty: number;
+  if (overview) {
+    tz = Math.min(canvas.width / WORLD_W, usableH / WORLD_H);
+    tx = (WORLD_W - canvas.width / tz) / 2;
+    ty = (WORLD_H - usableH / tz) / 2;
+  } else {
+    tz = baseZoom;
+    const f = figures.find((x) => x.player === state!.current);
+    if (!f) return;
+    const p = project(f.u + 0.5, f.v + 0.6);
+    const vw = canvas.width / tz;
+    const vh = usableH / tz;
+    tx = Math.max(0, Math.min(WORLD_W - vw, p.x - vw / 2));
+    ty = Math.max(0, Math.min(WORLD_H - vh, p.y - 40 - vh / 2));
+  }
+  const k = snap ? 1 : 0.12;
+  view.zoom += (tz - view.zoom) * k;
+  view.camX += (tx - view.camX) * k;
+  view.camY += (ty - view.camY) * k;
 }
 
 function frame(t: number) {
   view.time = t;
   if (state) {
     centerCamera();
-    render(ctx, assets, state, figures, view);
+    renderer.draw(ctx, state, figures, view);
   }
   requestAnimationFrame(frame);
 }
@@ -483,6 +525,8 @@ function frame(t: number) {
 async function boot() {
   resize();
   assets = await loadAssets();
+  renderer = new Renderer(assets);
+  await document.fonts.ready;
   showSetup();
   requestAnimationFrame(frame);
 }
