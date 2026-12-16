@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { LOCATION_IDS } from '@bakerstreet/engine';
+import { CASES, validateCase } from '../src';
+
+describe('casebook', () => {
+  for (const c of CASES) {
+    it(`${c.number}. ${c.title} is fair and solvable`, () => {
+      const r = validateCase(c);
+      expect(r.errors).toEqual([]);
+      expect(r.minLocations).toBeGreaterThanOrEqual(4);
+      expect(r.minLocations).toBeLessThanOrEqual(9);
+    });
+    it(`${c.number}. ${c.title} has a clue at every location except 221B`, () => {
+      for (const l of LOCATION_IDS) if (l !== 'bakerstreet') expect(c.clues[l as keyof typeof c.clues]?.length, l).toBeGreaterThan(0);
+    });
+  }
+
+  it('has a decodable cipher in The Coded Message', () => {
+    const c = CASES.find((x) => x.cipher)!;
+    const plain = [...c.cipher!].map((ch) => String.fromCharCode(((ch.charCodeAt(0) - 65 + 1) % 26) + 65)).reverse().join('');
+    expect(plain).toBe('PEARLSINSIDECANARY');
+  });
+});

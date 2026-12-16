@@ -246,15 +246,16 @@ The same elimination model is the AI's knowledge state (see 12).
 
 ## 10. Rating
 
-Based on the number of clues taken (every entry to a clue location counts):
+Each case has a minimum number of locations that solves it, computed by the validator.
+The rank compares the clues a player took with that minimum:
 
-| Clues | Rating |
+| Clues taken | Rating |
 |---|---|
-| 1–5 | Inspector |
-| 6–10 | Sergeant |
-| 11+ | Constable |
+| up to minimum + 2 | Inspector |
+| up to minimum + 5 | Sergeant |
+| more | Constable |
 
-The result screen also shows the case's minimum clue count from the validator.
+The result screen shows both numbers.
 
 ---
 

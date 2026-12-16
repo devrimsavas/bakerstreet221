@@ -11,7 +11,8 @@
   "dependencies": {
     "@bakerstreet/engine": "*",
     "@fontsource/im-fell-english": "^5.3.1",
-    "@fontsource/im-fell-english-sc": "^5.3.1"
+    "@fontsource/im-fell-english-sc": "^5.3.1",
+    "@bakerstreet/cases": "*"
   },
   "devDependencies": {
     "vite": "^5.4.11"

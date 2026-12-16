@@ -45,7 +45,7 @@ export function createGame(config: GameConfig, seed: number): GameState {
     cluesTaken: 0,
     visits: {},
   }));
-  return { players, current: 0, turn: 1, phase: { kind: 'roll' }, locks: {}, rng: seed | 0 };
+  return { players, current: 0, turn: 1, phase: { kind: 'roll' }, locks: {}, solution: config.solution, rng: seed | 0 };
 }
 
 /**
@@ -131,6 +131,8 @@ class Ctx {
       case 'skipLock':
         if (phase.kind !== 'lock') throw new IllegalActionError('Nothing to lock.');
         return this.endTurn();
+      case 'solve':
+        return this.solve(action.answers);
     }
   }
 
@@ -222,7 +224,11 @@ class Ctx {
 
     switch (location) {
       case 'bakerstreet':
-        if (p.hasBadge) this.events.push({ type: 'readyToSolve', player: p.id });
+        if (p.hasBadge && this.s.solution) {
+          this.events.push({ type: 'readyToSolve', player: p.id });
+          this.s.phase = { kind: 'choice', location, options: ['solve', 'leave'] };
+          return;
+        }
         return this.endTurn();
       case 'scotlandyard':
         if (p.hasBadge) return this.giveClue(location);
@@ -259,6 +265,11 @@ class Ctx {
     }
     const p = this.player;
     if (option === 'clue') return this.giveClue(phase.location);
+    if (option === 'solve') {
+      this.s.phase = { kind: 'solve' };
+      return;
+    }
+    if (option === 'leave') return this.endTurn();
     if (option === 'badge') {
       p.hasBadge = true;
       this.events.push({ type: 'gotBadge', player: p.id });
@@ -273,6 +284,21 @@ class Ctx {
     this.payForEntry(dest, 'cab');
     this.events.push({ type: 'cab', player: p.id, to: dest });
     this.enter(dest, 'cab');
+  }
+
+  /** All answers right wins the game; any wrong answer costs the badge. */
+  private solve(answers: Record<string, string>): void {
+    if (this.s.phase.kind !== 'solve' || !this.s.solution) throw new IllegalActionError('Not solving.');
+    const p = this.player;
+    const ok = Object.entries(this.s.solution).every(([q, a]) => answers[q] === a);
+    if (ok) {
+      this.events.push({ type: 'solved', player: p.id });
+      this.s.phase = { kind: 'over', winner: p.id };
+      return;
+    }
+    p.hasBadge = false;
+    this.events.push({ type: 'solveFailed', player: p.id });
+    this.endTurn();
   }
 
   private giveClue(location: LocationId): void {

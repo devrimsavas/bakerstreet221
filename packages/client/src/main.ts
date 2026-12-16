@@ -18,6 +18,7 @@ import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Asset
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import '@fontsource/im-fell-english-sc/400.css';
+import { CASES, rating, solutionOf, validateCase, type Case, type ClueLocation } from '@bakerstreet/cases';
 import { rollDieAnimation, dieFace } from './dice';
 import { drawStreetMap } from './streetmap';
 import { INITIALS, project, Renderer, WORLD_H, WORLD_W, type Figure, type View } from './render';
@@ -34,6 +35,10 @@ const ctx = canvas.getContext('2d')!;
 const ui = document.getElementById('ui')!;
 
 let assets: Assets;
+let activeCase: Case | null = null;
+let caseMin = 0;
+/** Clues each player has received, in order. Private to that player. */
+let notebooks: { location: LocationId; text: string }[][] = [];
 let renderer: Renderer;
 let overview = false;
 let state: GameState | null = null;
@@ -66,6 +71,8 @@ function choiceLabel(o: ChoiceOption): string {
   if (o === 'clue') return 'Ask for a clue';
   if (o === 'badge') return 'Take a badge';
   if (o === 'key') return 'Take a key';
+  if (o === 'solve') return 'Present your solution';
+  if (o === 'leave') return 'Not yet';
   return `Cab to ${LOCATIONS[o.slice(4) as LocationId].name}`;
 }
 
@@ -77,7 +84,8 @@ function placeName(l: LocationId): string {
 }
 
 function clueText(location: LocationId, index: number): string {
-  return `Clue ${index + 1} from ${placeName(location)}. (Case clues arrive with the case system.)`;
+  const list = activeCase?.clues[location as ClueLocation] ?? [];
+  return list[index]?.text ?? 'You learn nothing new here.';
 }
 
 // ---------------------------------------------------------------- figures
@@ -173,6 +181,10 @@ async function doAction(action: Action) {
   }
   updateReachable();
   renderHud();
+  if (state.phase.kind === 'solve') {
+    const answers = await showSolveForm();
+    queued = { type: 'solve', answers };
+  }
   if (queued) {
     const next = queued;
     queued = null;
@@ -212,10 +224,25 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         if (scene && scene.location !== e.location) await showScene();
         scene = { location: e.location, lines: scene?.location === e.location ? scene.lines : [] };
         addLog(`${name(e.player)} entered ${placeName(e.location)}.`);
-        if (e.location === 'bakerstreet') sceneLine('There is no clue here. Solving cases comes with the case system.');
+        if (e.location === 'bakerstreet' && !prev.players[e.player]!.hasBadge)
+          sceneLine('Mrs Hudson has tea ready, but you cannot present a solution without a Scotland Yard badge.');
         break;
-      case 'clue':
-        sceneLine(clueText(e.location, e.index));
+      case 'clue': {
+        const text = clueText(e.location, e.index);
+        notebooks[e.player]!.push({ location: e.location, text });
+        sceneLine(text);
+        break;
+      }
+      case 'solved':
+        if (scene) await showScene();
+        scene = null;
+        await showVerdict(e.player);
+        break;
+      case 'solveFailed':
+        scene = null;
+        flash('Wrong! Lestrade takes back the badge.');
+        addLog(`${name(e.player)} presented a wrong solution and lost the badge.`);
+        await sleep(1200);
         break;
       case 'gotBadge':
         sceneLine('Lestrade hands you a detective badge.');
@@ -227,7 +254,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         sceneLine(`You lock ${placeName(e.location)} with your badge.`);
         break;
       case 'readyToSolve':
-        sceneLine('You hold a badge and may present your solution.');
+        sceneLine('You hold a Scotland Yard badge. Will you present your solution? A wrong answer costs the badge.');
         break;
       case 'turnEnded':
         if (scene) await showScene();
@@ -290,7 +317,8 @@ function showScene(): Promise<void> {
         const b = el('button', opt.startsWith('cab:') ? 'small' : '', choiceLabel(opt));
         b.onclick = () => {
           close();
-          scene = { location: sc.location, lines: [] };
+          // Solving leaves the room for the solution screen; other choices continue the scene.
+          scene = opt === 'solve' || opt === 'leave' ? null : { location: sc.location, lines: [] };
           queued = { type: 'choose', option: opt };
         };
         buttons.appendChild(b);
@@ -430,6 +458,9 @@ function renderHud() {
   crt.onclick = toggleCrt;
   const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
   map.onclick = toggleOverview;
+  const nb = el('button', 'ghost', 'Notebook  [N]');
+  nb.onclick = toggleNotebook;
+  buttons.appendChild(nb);
   buttons.appendChild(map);
   buttons.appendChild(crt);
 
@@ -438,6 +469,131 @@ function renderHud() {
 
   hud.append(img, who, die, items, buttons, logBox);
   ui.append(hud);
+}
+
+// ---------------------------------------------------------------- cases
+
+function chooseCase(): Promise<Case> {
+  return new Promise((resolve) => {
+    const o = overlay('paper-screen');
+    const box = el('div', 'paper');
+    box.append(el('h1', '', 'Case Selection'), el('p', 'sub', 'Casebook One \u2014 choose a mystery'));
+    const list = el('ol', 'case-list');
+    const pick = (c: Case) => {
+      o.remove();
+      document.removeEventListener('keydown', onKey);
+      resolve(c);
+    };
+    CASES.forEach((c) => {
+      const li = el('li');
+      const b = el('button', 'case-item');
+      b.append(el('span', 'num', String(c.number)), el('span', 'title', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
+      b.onclick = () => pick(c);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    const onKey = (ev: KeyboardEvent) => {
+      const n = Number(ev.key);
+      const c = CASES.find((x) => x.number === n);
+      if (c) pick(c);
+    };
+    document.addEventListener('keydown', onKey);
+    box.append(list, el('p', 'hint', 'More cases from both casebooks are on their way.'));
+    o.appendChild(box);
+  });
+}
+
+function showIntro(c: Case): Promise<void> {
+  return new Promise((resolve) => {
+    const o = overlay('paper-screen');
+    const box = el('div', 'paper');
+    box.append(el('p', 'sub', `Case ${c.number}`), el('h1', '', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
+    for (const para of c.intro) box.appendChild(el('p', 'story', para));
+    if (c.cipher) box.appendChild(el('p', 'cipher', c.cipher));
+    box.appendChild(el('p', 'afoot', 'The game is afoot!'));
+    const b = el('button', 'start', 'Begin');
+    const done = () => { o.remove(); document.removeEventListener('keydown', onKey); resolve(); };
+    const onKey = (ev: KeyboardEvent) => { if (ev.key === 'Enter') done(); };
+    b.onclick = done;
+    document.addEventListener('keydown', onKey);
+    box.appendChild(b);
+    o.appendChild(box);
+  });
+}
+
+function showSolveForm(): Promise<Record<string, string>> {
+  const c = activeCase!;
+  return new Promise((resolve) => {
+    const o = overlay('paper-screen');
+    const box = el('div', 'paper');
+    box.append(el('p', 'sub', `${current().name} presents a solution`), el('h1', '', 'Your Solution'));
+    const answers: Record<string, string> = {};
+    const submit = el('button', 'start', 'Present to Scotland Yard');
+    submit.disabled = true;
+    for (const q of c.questions) {
+      box.appendChild(el('h3', 'question', q.prompt));
+      const row = el('div', 'answers');
+      for (const op of q.options) {
+        const b = el('button', 'answer', op.label);
+        b.onclick = () => {
+          answers[q.id] = op.id;
+          row.querySelectorAll('.answer').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+          submit.disabled = c.questions.some((qq) => !answers[qq.id]);
+        };
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    }
+    submit.onclick = () => { o.remove(); resolve(answers); };
+    box.appendChild(submit);
+    o.appendChild(box);
+  });
+}
+
+function showVerdict(player: number): Promise<void> {
+  const c = activeCase!;
+  const p = state!.players[player]!;
+  return new Promise(() => {
+    const o = overlay('paper-screen');
+    const box = el('div', 'paper');
+    const img = el('img', 'portrait verdict');
+    img.src = portraitUrl(p.character);
+    box.append(img, el('p', 'sub', 'Case closed'), el('h1', '', `${p.name} solves the case!`));
+    for (const para of c.explanation) box.appendChild(el('p', 'story', para));
+    const rank = rating(p.cluesTaken, caseMin);
+    box.appendChild(el('p', 'rating', `Clues used: ${p.cluesTaken} (the fewest possible is ${caseMin}). Rank: ${rank}.`));
+    const again = el('button', 'start', 'New game');
+    again.onclick = () => location.reload();
+    box.appendChild(again);
+    o.appendChild(box);
+  });
+}
+
+function toggleNotebook() {
+  const open = document.querySelector('.overlay.notebook');
+  if (open) { open.remove(); return; }
+  if (!state || !activeCase || document.querySelector('.overlay')) return;
+  const o = overlay('paper-screen notebook');
+  const box = el('div', 'paper');
+  box.append(el('p', 'sub', `${current().name}\u2019s notebook`), el('h1', '', activeCase.title));
+  for (const para of activeCase.intro) box.appendChild(el('p', 'story small', para));
+  if (activeCase.cipher) box.appendChild(el('p', 'cipher', activeCase.cipher));
+  box.appendChild(el('h3', 'question', 'Clues'));
+  const mine = notebooks[state.current] ?? [];
+  if (!mine.length) box.appendChild(el('p', 'hint', 'No clues yet.'));
+  for (const n of mine) {
+    const p = el('p', 'note');
+    p.append(el('b', '', `${LOCATIONS[n.location].name}: `), document.createTextNode(n.text));
+    box.appendChild(p);
+  }
+  box.appendChild(el('h3', 'question', 'Questions'));
+  for (const q of activeCase.questions) box.appendChild(el('p', 'note', `${q.prompt}  ${q.options.map((x) => x.label).join(' \u00b7 ')}`));
+  const close = el('button', 'start', 'Close  [N]');
+  close.onclick = toggleNotebook;
+  box.appendChild(close);
+  o.appendChild(box);
+  o.onclick = (ev) => { if (ev.target === o) toggleNotebook(); };
 }
 
 let mapTimer = 0;
@@ -504,11 +660,18 @@ function showSetup() {
       character: c,
       controller: 'human' as const,
     }));
-    state = createGame({ players }, (Date.now() & 0x7fffffff) | 0);
-    syncFigures();
-    view.zoom = baseZoom;
-    centerCamera(true);
-    renderHud();
+    void chooseCase().then(async (c) => {
+      activeCase = c;
+      caseMin = validateCase(c).minLocations;
+      await showIntro(c);
+      notebooks = players.map(() => []);
+      state = createGame({ players, solution: solutionOf(c) }, (Date.now() & 0x7fffffff) | 0);
+      syncFigures();
+      view.zoom = baseZoom;
+      centerCamera(true);
+      renderHud();
+      await turnBanner(0);
+    });
   };
   box.append(grid, start);
   o.appendChild(box);
@@ -521,6 +684,10 @@ const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLe
 document.addEventListener('keydown', (ev) => {
   if (state && (ev.key === 'm' || ev.key === 'M') && !busy && (document.querySelector('.overlay.streetmap') || !document.querySelector('.overlay'))) {
     toggleOverview();
+    return;
+  }
+  if ((ev.key === 'n' || ev.key === 'N') && state && !busy && (document.querySelector('.overlay.notebook') || !document.querySelector('.overlay'))) {
+    toggleNotebook();
     return;
   }
   if (ev.key === 'c' || ev.key === 'C') {

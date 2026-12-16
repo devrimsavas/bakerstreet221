@@ -309,3 +309,33 @@ describe('legalActions', () => {
     expect(moves).toContain('endMove');
   });
 });
+
+describe('solving at 221B', () => {
+  const home = doorOf('bakerstreet');
+  function atHome(withBadge: boolean) {
+    const s = createGame(
+      { players: [{ name: 'A', character: 'holmes', controller: 'human' }, { name: 'B', character: 'watson', controller: 'human' }], solution: { killer: 'x', weapon: 'y' } },
+      1,
+    );
+    const t = moving(s, home.cell);
+    t.players[0]!.hasBadge = withBadge;
+    return act(t, { type: 'step', dir: home.dir }).state;
+  }
+
+  it('offers solving only with a badge', () => {
+    expect(atHome(false).phase.kind).toBe('roll');
+    expect(atHome(true).phase).toEqual({ kind: 'choice', location: 'bakerstreet', options: ['solve', 'leave'] });
+  });
+
+  it('wins with all answers right', () => {
+    const r = act(atHome(true), { type: 'choose', option: 'solve' }, { type: 'solve', answers: { killer: 'x', weapon: 'y' } });
+    expect(r.state.phase).toEqual({ kind: 'over', winner: 0 });
+  });
+
+  it('loses the badge on any wrong answer and play goes on', () => {
+    const r = act(atHome(true), { type: 'choose', option: 'solve' }, { type: 'solve', answers: { killer: 'x', weapon: 'z' } });
+    expect(r.events).toContainEqual({ type: 'solveFailed', player: 0 });
+    expect(r.state.players[0]!.hasBadge).toBe(false);
+    expect(r.state.current).toBe(1);
+  });
+});

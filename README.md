@@ -9,6 +9,7 @@ See [docs/DESIGN.md](docs/DESIGN.md) for the full design.
 
 ```
 packages/engine   Game rules in pure TypeScript (no DOM, deterministic, seeded RNG)
+packages/cases    Casebooks: case data, clues and the solvability validator
 packages/client   Vite + Canvas 2D client: map, walking, location scenes, hot seat
 public/assets     Buildings, interiors, portraits, walk sprites, title screen
 docs              Design document
@@ -23,4 +24,4 @@ npm test          # engine unit tests
 npm run typecheck
 ```
 
-Controls: Space roll · arrow keys walk · step through a red arrow to enter · Enter end move · T tunnel.
+Controls: Space roll · arrow keys walk · step through a red arrow to enter · Enter end move · T tunnel · N notebook · M map · C CRT effect.

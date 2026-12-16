@@ -36,6 +36,8 @@ export interface PlayerConfig {
 
 export interface GameConfig {
   players: PlayerConfig[];
+  /** Correct answer per question id. Without it, 221B offers no solving. */
+  solution?: Record<string, string>;
 }
 
 export interface PlayerState {
@@ -53,13 +55,14 @@ export interface PlayerState {
 }
 
 /** Choice offered inside a location. */
-export type ChoiceOption = 'clue' | 'badge' | 'key' | `cab:${LocationId}`;
+export type ChoiceOption = 'clue' | 'badge' | 'key' | 'solve' | 'leave' | `cab:${LocationId}`;
 
 export type Phase =
   | { kind: 'roll' }
   | { kind: 'move'; roll: number; path: Cell[] }
   | { kind: 'choice'; location: LocationId; options: ChoiceOption[] }
   | { kind: 'lock'; location: LocationId }
+  | { kind: 'solve' }
   | { kind: 'over'; winner: number };
 
 export interface GameState {
@@ -69,6 +72,7 @@ export interface GameState {
   phase: Phase;
   /** Location -> id of the player who locked it. */
   locks: Partial<Record<LocationId, number>>;
+  solution?: Record<string, string>;
   /** Internal state of the seeded RNG. */
   rng: number;
 }
@@ -80,7 +84,8 @@ export type Action =
   | { type: 'enterTunnel' }
   | { type: 'choose'; option: ChoiceOption }
   | { type: 'lock' }
-  | { type: 'skipLock' };
+  | { type: 'skipLock' }
+  | { type: 'solve'; answers: Record<string, string> };
 
 export type EntryVia = 'door' | 'cab' | 'tunnel' | 'slip';
 
@@ -98,6 +103,8 @@ export type GameEvent =
   | { type: 'cab'; player: number; to: LocationId }
   | { type: 'locked'; player: number; location: LocationId }
   | { type: 'readyToSolve'; player: number }
+  | { type: 'solved'; player: number }
+  | { type: 'solveFailed'; player: number }
   | { type: 'turnEnded'; player: number; next: number };
 
 export class IllegalActionError extends Error {
