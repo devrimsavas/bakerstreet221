@@ -225,3 +225,6 @@ body.crt #crt {
 .answer.on { background: #3a1f0a; color: #f2e6c8; }
 button:disabled { opacity: 0.4; cursor: default; }
 .paper > button.start { margin-top: 16px; }
+.book-tabs { display: flex; gap: 10px; justify-content: center; margin: 0 0 8px; }
+.book-tabs .tab { background: transparent; box-shadow: none; color: #6a4a22; border-color: #a8844a; }
+.book-tabs .tab.on { background: linear-gradient(#ecd08a, #c8a04e); color: #241606; }

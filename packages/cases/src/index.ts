@@ -30,6 +30,11 @@ import { moriartysChallenge } from './book1/27-moriartys-challenge';
 import { doctorsLastLament } from './book1/28-doctors-last-lament';
 import { mysteriousMurder } from './book1/29-mysterious-murder';
 import { murderedStockbroker } from './book1/30-murdered-stockbroker';
+import { murderedBanker } from './book2/01-murdered-banker';
+import { kidnappedInfant } from './book2/02-kidnapped-infant';
+import { lockedChamber } from './book2/03-locked-chamber';
+import { murderedPrankster } from './book2/04-murdered-prankster';
+import { murderedDruggist } from './book2/05-murdered-druggist';
 import type { Case } from './types';
 
 export const CASES: Case[] = [
@@ -39,6 +44,7 @@ export const CASES: Case[] = [
   kidnappedSongstress, poisonedPokerPlayer, gluttonousGossip, wellInformedThief, limpingTaxCollector,
   fallenAngel, alphabetSpy, mysteriousSkull, musicalMurder, eyeOfTheEiger,
   randomMurders, moriartysChallenge, doctorsLastLament, mysteriousMurder, murderedStockbroker,
+  murderedBanker, kidnappedInfant, lockedChamber, murderedPrankster, murderedDruggist,
 ];
 
 export function solutionOf(c: Case): Record<string, string> {

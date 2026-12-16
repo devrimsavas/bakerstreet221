@@ -473,43 +473,64 @@ function renderHud() {
 
 // ---------------------------------------------------------------- cases
 
+const BOOK_NAMES: Record<number, string> = { 1: 'Casebook One', 2: 'Casebook Two' };
+
 function chooseCase(): Promise<Case> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
     const box = el('div', 'paper wide');
-    box.append(el('h1', '', 'Case Selection'), el('p', 'sub', 'The Adventures of Casebook One \u2014 choose a mystery'));
+    const books = [...new Set(CASES.map((c) => c.book))];
+    let book = books[0]!;
+    const tabs = el('div', 'book-tabs');
     const list = el('ol', 'case-list');
     const pick = (c: Case) => {
       o.remove();
       document.removeEventListener('keydown', onKey);
       resolve(c);
     };
-    CASES.forEach((c) => {
-      const li = el('li');
-      const b = el('button', 'case-item');
-      b.append(el('span', 'num', String(c.number)), el('span', 'title', c.title));
-      b.onclick = () => pick(c);
-      li.appendChild(b);
-      list.appendChild(li);
-    });
-    // Number keys pick a case; two digits in a row reach cases 10 and up.
+    const inBook = () => CASES.filter((c) => c.book === book);
+    const render = () => {
+      tabs.replaceChildren();
+      for (const b of books) {
+        const t = el('button', b === book ? 'tab on' : 'tab', BOOK_NAMES[b] ?? `Casebook ${b}`);
+        t.onclick = () => { book = b; render(); };
+        tabs.appendChild(t);
+      }
+      list.replaceChildren();
+      for (const c of inBook()) {
+        const li = el('li');
+        const b = el('button', 'case-item');
+        b.append(el('span', 'num', String(c.number)), el('span', 'title', c.title));
+        b.onclick = () => pick(c);
+        li.appendChild(b);
+        list.appendChild(li);
+      }
+    };
+    // Number keys pick a case in the open casebook; two digits reach 10 and up. Tab switches casebook.
     let typed = '';
     let timer: ReturnType<typeof setTimeout> | undefined;
     const commit = () => {
-      const c = CASES.find((x) => x.number === Number(typed));
+      const c = inBook().find((x) => x.number === Number(typed));
       typed = '';
       if (c) pick(c);
     };
     const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Tab') {
+        ev.preventDefault();
+        book = books[(books.indexOf(book) + 1) % books.length]!;
+        render();
+        return;
+      }
       if (!/^[0-9]$/.test(ev.key)) return;
       clearTimeout(timer);
       typed += ev.key;
-      const longer = CASES.some((x) => String(x.number).length > typed.length && String(x.number).startsWith(typed));
+      const longer = inBook().some((x) => String(x.number).length > typed.length && String(x.number).startsWith(typed));
       if (longer) timer = setTimeout(commit, 700);
       else commit();
     };
     document.addEventListener('keydown', onKey);
-    box.append(list, el('p', 'hint', 'Click a case or type its number.'));
+    render();
+    box.append(el('h1', '', 'Case Selection'), tabs, list, el('p', 'hint', 'Click a case or type its number. Tab switches casebook.'));
     o.appendChild(box);
   });
 }
@@ -518,7 +539,7 @@ function showIntro(c: Case): Promise<void> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
     const box = el('div', 'paper');
-    box.append(el('p', 'sub', `Case ${c.number}`), el('h1', '', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
+    box.append(el('p', 'sub', `${BOOK_NAMES[c.book] ?? ''}, case ${c.number}`), el('h1', '', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
     for (const para of c.intro) box.appendChild(el('p', 'story', para));
     if (c.cipher) box.appendChild(el('p', 'cipher', c.cipher));
     box.appendChild(el('p', 'afoot', 'The game is afoot!'));
