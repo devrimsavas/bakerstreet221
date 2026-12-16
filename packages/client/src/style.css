@@ -319,3 +319,11 @@ body.fx-ega #world { image-rendering: pixelated; }
 .code-cell { border: 1px solid #a8844a; text-align: center; font-family: 'Courier New', monospace; font-size: 22px; font-weight: bold; }
 .code-top { background: #3a1f0a; color: #f2e6c8; padding: 2px 0; }
 .code-bottom { background: #f8eed6; color: #2a1a0c; padding: 2px 0; }
+
+/* New game confirmation */
+.settings-foot { display: flex; gap: 14px; justify-content: center; }
+.overlay.confirm { z-index: 20; }
+.confirm-box { width: min(620px, 92vw); text-align: center; }
+.confirm-row { display: flex; gap: 14px; justify-content: center; margin-top: 10px; }
+.paper .start.ghost { color: #3a1f0a; border-color: #6a4a22; }
+.confirm-row .start { font-size: 21px; padding: 6px 18px; white-space: nowrap; }

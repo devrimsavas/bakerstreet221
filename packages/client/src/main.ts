@@ -143,7 +143,6 @@ async function resumeGame(save: SaveGame) {
   setMood('game');
   applyAtmosphere();
   await turnBanner(state.current);
-  if (state.phase.kind === 'roll' || state.phase.kind === 'over') saveGame();
   if (aiTurn()) void runAi();
 }
 
@@ -308,6 +307,8 @@ async function doAction(action: Action) {
     queued = null;
     await doAction(next);
   }
+  // Saved at the start of every turn, and cleared when the case is over.
+  if (state.phase.kind === 'roll' || state.phase.kind === 'over') saveGame();
   if (aiTurn()) void runAi();
 }
 
@@ -612,6 +613,35 @@ view.night = night;
 
 let refreshSettings = () => {};
 
+/** Asks before abandoning the case in play; yes clears the saved game and returns to the title. */
+function confirmNewGame() {
+  if (document.querySelector('.overlay.confirm')) return;
+  const o = overlay('paper-screen confirm');
+  const box = el('div', 'paper confirm-box');
+  box.append(el('h1', '', 'Start a new game?'), el('p', 'story', 'This case will be abandoned and its saved game deleted. Are you sure?'));
+  const row = el('div', 'confirm-row');
+  const yes = el('button', 'start', 'Yes, new game  [Y]');
+  const no = el('button', 'start ghost', 'No, keep playing  [N]');
+  row.append(yes, no);
+  box.appendChild(row);
+  o.appendChild(box);
+  const done = (sure: boolean) => {
+    document.removeEventListener('keydown', onKey, true);
+    o.remove();
+    if (!sure) return;
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    location.reload();
+  };
+  // Captured first, so Y and N here do not also reach the game's own keys.
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key === 'y' || ev.key === 'Y') { ev.stopImmediatePropagation(); done(true); }
+    else if (ev.key === 'n' || ev.key === 'N' || ev.key === 'Escape') { ev.stopImmediatePropagation(); done(false); }
+  };
+  yes.onclick = () => done(true);
+  no.onclick = () => done(false);
+  document.addEventListener('keydown', onKey, true);
+}
+
 function toggleSettings() {
   const open = document.querySelector('.overlay.settings');
   if (open) {
@@ -659,7 +689,14 @@ function toggleSettings() {
   box.appendChild(rows);
   const close = el('button', 'start', 'Close  [O]');
   close.onclick = toggleSettings;
-  box.appendChild(close);
+  const foot = el('div', 'settings-foot');
+  if (state) {
+    const quit = el('button', 'start ghost', 'New game');
+    quit.onclick = confirmNewGame;
+    foot.appendChild(quit);
+  }
+  foot.appendChild(close);
+  box.appendChild(foot);
   o.appendChild(box);
   o.onclick = (ev) => { if (ev.target === o) toggleSettings(); };
 }
