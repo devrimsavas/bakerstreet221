@@ -50,6 +50,11 @@ import { mockinghamMaze } from './book2/17-mockingham-maze';
 import { hygienicHermit } from './book2/18-hygienic-hermit';
 import { whisperingWall } from './book2/19-whispering-wall';
 import { piratedPigeons } from './book2/20-pirated-pigeons';
+import { butlersConvention } from './book2/21-butlers-convention';
+import { suicidalOperaStar } from './book2/22-suicidal-opera-star';
+import { missingMissionary } from './book2/23-missing-missionary';
+import { disinheritedDaughter } from './book2/24-disinherited-daughter';
+import { happyMedium } from './book2/25-happy-medium';
 import type { Case } from './types';
 
 export const CASES: Case[] = [
@@ -63,6 +68,7 @@ export const CASES: Case[] = [
   lucklessMariner, reportersList, kingsfieldRuby, mummysCurse, barbecuedBaker,
   dashingPsychiatrist, headlessHorseman, killerInKilts, staggeringCowboy, disappearingDoctor,
   bittersweetDeath, mockinghamMaze, hygienicHermit, whisperingWall, piratedPigeons,
+  butlersConvention, suicidalOperaStar, missingMissionary, disinheritedDaughter, happyMedium,
 ];
 
 export function solutionOf(c: Case): Record<string, string> {
