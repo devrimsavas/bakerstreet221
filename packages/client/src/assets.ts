@@ -20,6 +20,8 @@ export const DECOR = [
   'lamp', 'lamp_double', 'bench', 'pillarbox',
   'fence_picket', 'railing', 'flowerbed', 'tallgrass',
   'grave_1', 'grave_2', 'grave_flat', 'grave_cross',
+  'tree_chestnut', 'tree_birch', 'tree_poplar', 'tree_yew', 'tree_lime', 'tree_plane2', 'tree_pine', 'tree_cherry',
+  'tree_autumn', 'tree_holly', 'topiary_cone', 'topiary_ball', 'stump', 'ferns', 'bush_lilac', 'hedge_box',
   'bridge', 'embankment', 'pier', 'mooring_post', 'rowboat', 'barge',
   'barrels', 'crates', 'stairs', 'river_lamp', 'bollard',
 ] as const;

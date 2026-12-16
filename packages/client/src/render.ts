@@ -58,6 +58,9 @@ const DECOR_H: Record<DecorId, number> = {
   lamp: 100, lamp_double: 100, bench: 38, pillarbox: 46,
   fence_picket: 30, railing: 32, flowerbed: 26, tallgrass: 26,
   grave_1: 40, grave_2: 46, grave_flat: 28, grave_cross: 46,
+  tree_chestnut: 110, tree_birch: 116, tree_poplar: 124, tree_yew: 100, tree_lime: 110, tree_plane2: 118,
+  tree_pine: 118, tree_cherry: 88, tree_autumn: 108, tree_holly: 92, topiary_cone: 54, topiary_ball: 48,
+  stump: 24, ferns: 26, bush_lilac: 40, hedge_box: 24,
   bridge: 0, embankment: 60, pier: 70, mooring_post: 44, rowboat: 30, barge: 110,
   barrels: 52, crates: 50, stairs: 60, river_lamp: 100, bollard: 26,
 };
@@ -134,13 +137,16 @@ class SceneBuilder {
   }
 
   tree(u: number, v: number, seed: number) {
-    const kinds: DecorId[] = ['tree_oak', 'tree_plane', 'tree_willow', 'tree_oak', 'tree_young'];
+    const kinds: DecorId[] = [
+      'tree_oak', 'tree_plane', 'tree_willow', 'tree_young', 'tree_chestnut', 'tree_birch', 'tree_poplar',
+      'tree_yew', 'tree_lime', 'tree_plane2', 'tree_pine', 'tree_cherry', 'tree_autumn', 'tree_holly',
+    ];
     const k = kinds[Math.floor(rand(seed, 3) * kinds.length)]!;
     this.decor(k, u, v, { h: DECOR_H[k] * (0.8 + rand(seed, 9) * 0.35), flip: rand(seed, 5) > 0.5 });
   }
 
   bush(u: number, v: number, seed: number) {
-    const kinds: DecorId[] = ['bush_round', 'bush_wild', 'bush_flower', 'bush_round'];
+    const kinds: DecorId[] = ['bush_round', 'bush_wild', 'bush_flower', 'bush_lilac', 'ferns', 'bush_round', 'stump'];
     this.decor(kinds[Math.floor(rand(seed, 7) * kinds.length)]!, u, v, { flip: rand(seed, 2) > 0.5 });
   }
 }
@@ -226,6 +232,11 @@ function buildScene(a: Assets): Placed[] {
 
       if (content === 'postoffice') s.decor('pillarbox', centre + 1.8, front + 0.15);
       if (content === 'bakerstreet') s.decor('fence_picket', x0 + 0.7, front + 0.15);
+      if (content === 'bank' || content === 'museum' || content === 'scotlandyard') {
+        s.decor('topiary_cone', b0 + 0.25, front + 0.12);
+        s.decor('topiary_ball', b1 - 0.6, front + 0.12);
+      }
+      if (content === 'hotel') s.decor('hedge_box', b1 + 0.2, front + 0.1);
       if ((r + c) % 2 === 0) s.decor('lamp', x0 + 0.15, front + 0.18);
     }),
   );
