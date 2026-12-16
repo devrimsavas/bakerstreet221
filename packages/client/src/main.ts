@@ -1,4 +1,4 @@
-import { audioState, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
+import { audioDebug, audioState, setMood, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
 import {
   applyAction,
   createGame,
@@ -826,6 +826,7 @@ function showSetup() {
       view.zoom = baseZoom;
       centerCamera(true);
       renderHud();
+      setMood('game');
       await turnBanner(0);
     });
   };
@@ -943,6 +944,7 @@ async function boot() {
     renderHud();
   },
   doAction,
+  audio: audioDebug,
 };
 
 void boot();

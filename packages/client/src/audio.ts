@@ -1,9 +1,15 @@
-// Music and sound effects. Music is a looping file from public/assets/audio;
+// Music, street ambience and sound effects. Music and ambience are files in public/assets/audio;
 // effects are synthesised with the Web Audio API, so they need no files.
 // Both can be switched on and off, and the choice is remembered.
 
-const MUSIC_FILES = ['assets/audio/music.ogg', 'assets/audio/music.mp3', 'assets/audio/music.wav'];
-const MUSIC_VOLUME = 0.35;
+const MUSIC_FILE = 'assets/audio/music.ogg';
+const AMBIENCE_FILE = 'assets/audio/ambience.ogg';
+/** Music volume on the title and menu screens, and (much lower) during play. */
+const MUSIC_MENU = 0.45;
+const MUSIC_GAME = 0.12;
+/** Street hum during play. */
+const AMBIENCE_GAME = 0.55;
+const FADE_S = 2.5;
 
 function load(key: string, fallback: boolean): boolean {
   try {
@@ -24,8 +30,7 @@ function save(key: string, on: boolean) {
 let musicOn = load('bs221.music', true);
 let sfxOn = load('bs221.sfx', true);
 let ctx: AudioContext | null = null;
-let music: HTMLAudioElement | null = null;
-let musicTried = false;
+let mood: 'menu' | 'game' = 'menu';
 
 export const audioState = {
   get music() {
@@ -36,6 +41,75 @@ export const audioState = {
   },
 };
 
+/** A looping track whose volume glides to a target, so changes never click. */
+class Track {
+  readonly el: HTMLAudioElement;
+  private target = 0;
+  private ok = true;
+  constructor(src: string, private randomStart: boolean) {
+    this.el = new Audio(src);
+    this.el.preload = 'auto';
+    this.el.volume = 0;
+    this.el.addEventListener('error', () => (this.ok = false));
+    if (randomStart) {
+      // Long recording: start anywhere, and instead of looping back to the start, fade and jump somewhere new.
+      this.el.addEventListener('loadedmetadata', () => this.jump(), { once: true });
+      this.el.addEventListener('timeupdate', () => {
+        if (this.el.duration && this.el.currentTime > this.el.duration - FADE_S - 0.5 && !this.jumping) void this.crossJump();
+      });
+    } else {
+      this.el.loop = true;
+    }
+  }
+  private jumping = false;
+  private jump() {
+    if (this.el.duration) this.el.currentTime = Math.random() * Math.max(0, this.el.duration - 60);
+  }
+  private async crossJump() {
+    this.jumping = true;
+    const keep = this.target;
+    this.fadeTo(0);
+    await new Promise((r) => setTimeout(r, FADE_S * 1000));
+    this.jump();
+    this.fadeTo(keep);
+    this.jumping = false;
+  }
+  setTarget(v: number) {
+    this.target = v;
+    if (!this.ok) return;
+    if (v > 0 && this.el.paused) void this.el.play().catch(() => undefined);
+    this.fadeTo(v);
+  }
+  private raf = 0;
+  private fadeTo(v: number) {
+    cancelAnimationFrame(this.raf);
+    const from = this.el.volume;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / (FADE_S * 1000));
+      this.el.volume = Math.max(0, Math.min(1, from + (v - from) * k));
+      if (k < 1) this.raf = requestAnimationFrame(step);
+      else if (v === 0) this.el.pause();
+    };
+    this.raf = requestAnimationFrame(step);
+  }
+}
+
+let musicTrack: Track | null = null;
+let ambienceTrack: Track | null = null;
+
+/** For automated checks: the current state of both tracks. */
+export function audioDebug() {
+  const t = (x: Track | null) => (x ? { paused: x.el.paused, volume: +x.el.volume.toFixed(2), time: +x.el.currentTime.toFixed(1) } : null);
+  return { music: t(musicTrack), ambience: t(ambienceTrack) };
+}
+
+function applyLevels() {
+  if (!musicTrack || !ambienceTrack) return;
+  musicTrack.setTarget(musicOn ? (mood === 'menu' ? MUSIC_MENU : MUSIC_GAME) : 0);
+  ambienceTrack.setTarget(musicOn && mood === 'game' ? AMBIENCE_GAME : 0);
+}
+
 /** Must be called from a user gesture (click or key press): browsers block audio until then. */
 export function unlockAudio() {
   if (!ctx) {
@@ -43,7 +117,17 @@ export function unlockAudio() {
     ctx = new AC();
   }
   if (ctx.state === 'suspended') void ctx.resume();
-  if (musicOn) startMusic();
+  if (!musicTrack) {
+    musicTrack = new Track(MUSIC_FILE, false);
+    ambienceTrack = new Track(AMBIENCE_FILE, true);
+  }
+  applyLevels();
+}
+
+/** Menu screens play the music; during play it drops low under the street hum. */
+export function setMood(m: 'menu' | 'game') {
+  mood = m;
+  applyLevels();
 }
 
 /** Sets both music and effects at once, as the opening "sound on/off" question does. */
@@ -52,56 +136,21 @@ export function setSound(on: boolean) {
   sfxOn = on;
   save('bs221.music', on);
   save('bs221.sfx', on);
-  if (on) unlockAudio();
-  else stopMusic();
+  unlockAudio();
 }
 
 export function toggleMusic(): boolean {
   musicOn = !musicOn;
   save('bs221.music', musicOn);
-  if (musicOn) {
-    unlockAudio();
-  } else stopMusic();
+  unlockAudio();
   return musicOn;
 }
 
 export function toggleSfx(): boolean {
   sfxOn = !sfxOn;
   save('bs221.sfx', sfxOn);
-  if (sfxOn) unlockAudio();
+  unlockAudio();
   return sfxOn;
-}
-
-function startMusic() {
-  if (music) {
-    void music.play().catch(() => undefined);
-    return;
-  }
-  if (musicTried) return;
-  musicTried = true;
-  tryFile(0);
-}
-
-function tryFile(i: number) {
-  const src = MUSIC_FILES[i];
-  if (!src) return; // no music file yet: stay silent
-  const a = new Audio(src);
-  a.loop = true;
-  a.volume = MUSIC_VOLUME;
-  a.addEventListener('error', () => tryFile(i + 1), { once: true });
-  a.addEventListener(
-    'canplay',
-    () => {
-      music = a;
-      if (musicOn) void a.play().catch(() => undefined);
-    },
-    { once: true },
-  );
-  a.load();
-}
-
-function stopMusic() {
-  music?.pause();
 }
 
 // ---------------------------------------------------------------- synthesis
