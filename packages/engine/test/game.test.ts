@@ -339,3 +339,34 @@ describe('solving at 221B', () => {
     expect(r.state.current).toBe(1);
   });
 });
+
+describe('coded clues', () => {
+  const two = { players: [
+    { name: 'A', character: 'holmes' as const, controller: 'human' as const },
+    { name: 'B', character: 'watson' as const, controller: 'ai' as const },
+    { name: 'C', character: 'adler' as const, controller: 'human' as const },
+  ], codedClues: true };
+
+  it('gives each person a group and a number, and the computer none', () => {
+    const s = createGame(two, 7);
+    expect(s.players[0]!.code?.group).toBe('A');
+    expect(s.players[2]!.code?.group).toBe('B');
+    expect(s.players[1]!.code).toBeUndefined();
+    for (const p of [s.players[0]!, s.players[2]!]) expect(p.code!.number).toBeGreaterThanOrEqual(1);
+  });
+
+  it('offers a new code number at the Carriage Depot, which ends the turn', () => {
+    let s = createGame(two, 7);
+    s.phase = { kind: 'choice', location: 'carriagedepot', options: ['clue', 'code'] };
+    const before = s.players[0]!.code!.number;
+    const r = applyAction(s, { type: 'choose', option: 'code' });
+    s = r.state;
+    expect(s.players[0]!.code!.number).not.toBe(before);
+    expect(r.events.some((e) => e.type === 'codeChanged')).toBe(true);
+    expect(s.current).toBe(1);
+  });
+
+  it('has no codes in an ordinary game', () => {
+    expect(createGame({ players: two.players }, 7).players[0]!.code).toBeUndefined();
+  });
+});

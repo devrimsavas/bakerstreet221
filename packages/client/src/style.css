@@ -309,3 +309,13 @@ body.fx-ega #world { image-rendering: pixelated; }
 #coach h3 { font-family: var(--caps); font-weight: normal; font-size: 22px; margin: 4px 0 6px; color: #3a1f0a; }
 #coach p { font-size: 18px; line-height: 1.35; margin: 0 0 10px; }
 #coach button { font-size: 15px; padding: 2px 12px; color: #6a4a22; border-color: #6a4a22; }
+
+/* Coded clues */
+.scene-panel p.coded, .note .coded { font-family: 'Courier New', monospace; letter-spacing: 0.08em; }
+.scene-panel p.coded { font-size: 20px; color: #f2e6c8; }
+.note.clickable { cursor: pointer; }
+.note.clickable:hover { background: rgba(160, 110, 40, 0.12); }
+.code-grid { display: grid; grid-template-columns: repeat(18, 1fr); gap: 3px; margin: 12px 0 16px; }
+.code-cell { border: 1px solid #a8844a; text-align: center; font-family: 'Courier New', monospace; font-size: 22px; font-weight: bold; }
+.code-top { background: #3a1f0a; color: #f2e6c8; padding: 2px 0; }
+.code-bottom { background: #f8eed6; color: #2a1a0c; padding: 2px 0; }

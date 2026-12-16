@@ -1,3 +1,4 @@
+import { encode, ALPHABET, CODES } from './cipher';
 import { audioDebug, audioState, setMood, setRain, setSound, sfx, toggleMusic, toggleSfx, unlockAudio } from './audio';
 import {
   applyAction,
@@ -189,6 +190,7 @@ function choiceLabel(o: ChoiceOption): string {
   if (o === 'key') return 'Take a key';
   if (o === 'solve') return 'Present your solution';
   if (o === 'leave') return 'Not yet';
+  if (o === 'code') return 'Change my code number';
   return `Cab to ${LOCATIONS[o.slice(4) as LocationId].name}`;
 }
 
@@ -310,6 +312,9 @@ async function doAction(action: Action) {
 }
 
 let scene: { location: LocationId; lines: string[] } | null = null;
+/** Marks a scene line that is shown in code. */
+const CODED = '\u0001';
+let codedChoice = false;
 
 async function playEvents(events: GameEvent[], prev: GameState) {
   const name = (p: number) => NAMES[prev.players[p]!.character];
@@ -368,7 +373,11 @@ async function playEvents(events: GameEvent[], prev: GameState) {
           addLog(`${name(e.player)} found a clue at ${placeName(e.location)}.`);
           break;
         }
-        sceneLine(text);
+        const code = state!.players[e.player]!.code;
+        if (code) {
+          sceneLine(CODED + encode(text, code.group, code.number));
+          sceneLine(`In your code, ${code.group}${code.number}. Press K for your code card.`);
+        } else sceneLine(text);
         break;
       }
       case 'solved':
@@ -389,6 +398,11 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         if (isAi(e.player)) { addLog(`${name(e.player)} collected a badge.`); break; }
         sceneLine('Lestrade hands you a detective badge.');
         break;
+      case 'codeChanged': {
+        const code = state!.players[e.player]!.code!;
+        sceneLine(`The cabman whispers your new code number: ${code.group}${code.number}. Burn the old card!`);
+        break;
+      }
       case 'gotKey':
         sfx.item();
         if (isAi(e.player)) { addLog(`${name(e.player)} had a key cut.`); break; }
@@ -441,7 +455,7 @@ function showScene(): Promise<void> {
     img.src = interiorUrl(sc.location);
     const panel = el('div', 'scene-panel');
     panel.appendChild(el('h2', '', `You are in ${placeName(sc.location)}`));
-    for (const l of sc.lines) panel.appendChild(el('p', '', l));
+    for (const l of sc.lines) panel.appendChild(l.startsWith(CODED) ? el('p', 'coded', l.slice(1)) : el('p', '', l));
     const buttons = el('div', 'buttons');
     const s = state!;
     const pendingHere =
@@ -721,6 +735,11 @@ function renderHud() {
   nb.onclick = toggleNotebook;
   if (!aiTurn()) buttons.appendChild(nb);
   buttons.appendChild(map);
+  if (p.code && !aiTurn()) {
+    const cc = el('button', 'ghost', `Code ${p.code.group}${p.code.number}  [K]`);
+    cc.onclick = toggleCodeCard;
+    buttons.appendChild(cc);
+  }
   buttons.appendChild(settings);
 
   const logBox = el('div', 'log');
@@ -909,9 +928,21 @@ function toggleNotebook() {
   box.appendChild(el('h3', 'question', 'Clues'));
   const mine = notebooks[state.current] ?? [];
   if (!mine.length) box.appendChild(el('p', 'hint', 'No clues yet.'));
+  const myCode = current().code;
+  if (myCode && mine.length) box.appendChild(el('p', 'hint', 'Your clues are kept in code. Click one to read it in plain words.'));
   for (const n of mine) {
     const p = el('p', 'note');
-    p.append(el('b', '', `${LOCATIONS[n.location].name}: `), document.createTextNode(n.text));
+    const body = el('span', myCode ? 'coded' : '', myCode ? encode(n.text, myCode.group, myCode.number) : n.text);
+    p.append(el('b', '', `${LOCATIONS[n.location].name}: `), body);
+    if (myCode) {
+      let plain = false;
+      p.classList.add('clickable');
+      p.onclick = () => {
+        plain = !plain;
+        body.textContent = plain ? n.text : encode(n.text, myCode.group, myCode.number);
+        body.className = plain ? '' : 'coded';
+      };
+    }
     box.appendChild(p);
   }
   box.appendChild(el('h3', 'question', 'The case'));
@@ -921,6 +952,32 @@ function toggleNotebook() {
   box.appendChild(close);
   o.appendChild(box);
   o.onclick = (ev) => { if (ev.target === o) toggleNotebook(); };
+}
+
+/** The player's own code card: the alphabet line and the column for their code number. */
+function toggleCodeCard() {
+  const open = document.querySelector('.overlay.codecard');
+  if (open) { open.remove(); return; }
+  if (!state || aiTurn()) return;
+  const code = current().code;
+  if (!code) return;
+  const o = overlay('paper-screen codecard');
+  const box = el('div', 'paper wide');
+  box.append(el('p', 'sub', `${current().name}\u2019s code card`), el('h1', '', `Code ${code.group}${code.number}`));
+  box.appendChild(el('p', 'hint', 'Find each coded letter on the top line; the letter beneath it is the real one.'));
+  const grid = el('div', 'code-grid');
+  const col = CODES[code.group][code.number - 1]!;
+  for (let i = 0; i < ALPHABET.length; i++) {
+    const cell = el('div', 'code-cell');
+    cell.append(el('div', 'code-top', ALPHABET[i]!), el('div', 'code-bottom', col[i]!));
+    grid.appendChild(cell);
+  }
+  box.appendChild(grid);
+  const close = el('button', 'start', 'Close  [K]');
+  close.onclick = toggleCodeCard;
+  box.appendChild(close);
+  o.appendChild(box);
+  o.onclick = (ev) => { if (ev.target === o) toggleCodeCard(); };
 }
 
 let mapTimer = 0;
@@ -1047,9 +1104,10 @@ const HOW_TO_PLAY: [string, string][] = [
   ['Tunnels and cabs', 'The manholes near Scotland Yard and the Locksmith lead to secret tunnels (T), which drop you somewhere random. The Carriage Depot sends a cab to any place you choose.'],
   ['Slippery places', 'Take care near the Park and the Dock: with steps to spare, you may slip in whether you meant to or not.'],
   ['Opponents', 'Detectives you do not play are played by the computer, if you like: Constables are hasty, Sergeants methodical, Inspectors sharp. They only know the clues they have found themselves.'],
+  ['Coded clues', 'An option from the original. Each person gets a secret code; clues appear in code so onlookers cannot read them. Press K for your code card: find each coded letter on its top line and read the real letter beneath. If you think a rival has cracked your code, change your code number at the Carriage Depot.'],
   ['Hot seat', 'Up to four people share one screen. Each keeps a private notebook; look away while others read theirs.'],
   ['Saving', 'The game saves itself at the start of every turn. Choose Continue on the title screen to carry on.'],
-  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · O settings · C screen (CRT, sepia, EGA) · W weather · L night · U music · E effects · S computer pace'],
+  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · K code card · O settings · C screen (CRT, sepia, EGA) · W weather · L night · U music · E effects · S computer pace'],
 ];
 
 const ABOUT: [string, string][] = [
@@ -1224,6 +1282,18 @@ function showSetup() {
     speedBtns.push(b);
     speedRow.appendChild(b);
   }
+  const codeRow = el('div', 'difficulty');
+  codeRow.appendChild(el('span', 'label', 'Coded clues:'));
+  const codeBtns = [false, true].map((on) => {
+    const b = el('button', on === codedChoice ? 'diff on' : 'diff', on ? 'On' : 'Off');
+    b.title = 'As in the original: clues appear in your own secret code, so onlookers cannot read them.';
+    b.onclick = () => {
+      codedChoice = on;
+      codeBtns.forEach((x, k) => x.classList.toggle('on', (k === 1) === on));
+    };
+    codeRow.appendChild(b);
+    return b;
+  });
   startBtn.onclick = () => {
     const chosen = CHARACTERS.filter((c) => seats[c] !== 'off');
     if (!chosen.some((c) => seats[c] === 'human')) return;
@@ -1240,7 +1310,7 @@ function showSetup() {
       await showIntro(c);
       notebooks = players.map(() => []);
       checklists = players.map(() => ({}));
-      state = createGame({ players, solution: solutionOf(c) }, (Date.now() & 0x7fffffff) | 0);
+      state = createGame({ players, solution: solutionOf(c), codedClues: codedChoice }, (Date.now() & 0x7fffffff) | 0);
       syncFigures();
       view.zoom = baseZoom;
       centerCamera(true);
@@ -1252,7 +1322,7 @@ function showSetup() {
     });
   };
   refresh();
-  box.append(grid, diffRow, blurb, speedRow, startBtn);
+  box.append(grid, diffRow, blurb, speedRow, codeRow, startBtn);
   o.appendChild(box);
 }
 
@@ -1267,6 +1337,10 @@ document.addEventListener('keydown', (ev) => {
   }
   if ((ev.key === 'n' || ev.key === 'N') && state && !busy && (document.querySelector('.overlay.notebook') || !document.querySelector('.overlay'))) {
     toggleNotebook();
+    return;
+  }
+  if ((ev.key === 'k' || ev.key === 'K') && state && current().code && (document.querySelector('.overlay.codecard') || !document.querySelector('.overlay:not(.scene)'))) {
+    toggleCodeCard();
     return;
   }
   if (ev.key === 'o' || ev.key === 'O' || (ev.key === 'Escape' && document.querySelector('.overlay.settings'))) {

@@ -14,6 +14,7 @@ import {
   IllegalActionError,
   type Action,
   type ChoiceOption,
+  type CodeGroup,
   type Dir,
   type EntryVia,
   type GameConfig,
@@ -45,7 +46,18 @@ export function createGame(config: GameConfig, seed: number): GameState {
     cluesTaken: 0,
     visits: {},
   }));
-  return { players, current: 0, turn: 1, phase: { kind: 'roll' }, locks: {}, solution: config.solution, rng: seed | 0 };
+  let rng = seed | 0;
+  if (config.codedClues) {
+    const groups: CodeGroup[] = ['A', 'B', 'C', 'D'];
+    let g = 0;
+    for (const p of players) {
+      if (p.controller !== 'human') continue;
+      const [r, next] = nextRandom(rng);
+      rng = next;
+      p.code = { group: groups[g++]!, number: 1 + Math.floor(r * 5) };
+    }
+  }
+  return { players, current: 0, turn: 1, phase: { kind: 'roll' }, locks: {}, solution: config.solution, rng };
 }
 
 /**
@@ -240,7 +252,9 @@ class Ctx {
         return;
       case 'carriagedepot': {
         const cabs = LOCATION_IDS.filter((l) => l !== 'carriagedepot').map((l) => `cab:${l}` as ChoiceOption);
-        this.s.phase = { kind: 'choice', location, options: ['clue', ...cabs] };
+        const opts: ChoiceOption[] = ['clue', ...cabs];
+        if (p.code) opts.push('code');
+        this.s.phase = { kind: 'choice', location, options: opts };
         return;
       }
       default:
@@ -270,6 +284,15 @@ class Ctx {
       return;
     }
     if (option === 'leave') return this.endTurn();
+    if (option === 'code') {
+      // A new number, never the same one again.
+      const [r, next] = nextRandom(this.s.rng);
+      this.s.rng = next;
+      const others = [1, 2, 3, 4, 5].filter((n) => n !== p.code!.number);
+      p.code = { ...p.code!, number: others[Math.floor(r * others.length)]! };
+      this.events.push({ type: 'codeChanged', player: p.id, number: p.code.number });
+      return this.endTurn();
+    }
     if (option === 'badge') {
       p.hasBadge = true;
       this.events.push({ type: 'gotBadge', player: p.id });
