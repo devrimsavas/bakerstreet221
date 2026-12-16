@@ -53,6 +53,97 @@ let aiDifficulty: Difficulty = 'sergeant';
 try { aiDifficulty = (localStorage.getItem('bs221.ai') as Difficulty) || 'sergeant'; } catch { /* storage unavailable */ }
 let aiRunning = false;
 
+type AiSpeed = 'normal' | 'fast' | 'instant';
+const AI_SPEEDS: AiSpeed[] = ['normal', 'fast', 'instant'];
+const AI_SPEED_NAME: Record<AiSpeed, string> = { normal: 'Normal', fast: 'Fast', instant: 'Instant' };
+/** Multiplies the pauses between computer actions. */
+const AI_PACE: Record<AiSpeed, number> = { normal: 1, fast: 0.35, instant: 0 };
+let aiSpeed: AiSpeed = 'normal';
+try { aiSpeed = (localStorage.getItem('bs221.aispeed') as AiSpeed) || 'normal'; } catch { /* storage unavailable */ }
+function cycleAiSpeed() {
+  aiSpeed = AI_SPEEDS[(AI_SPEEDS.indexOf(aiSpeed) + 1) % AI_SPEEDS.length]!;
+  try { localStorage.setItem('bs221.aispeed', aiSpeed); } catch { /* ignore */ }
+  renderHud();
+}
+const hasAi = () => !!state && state.players.some((p) => p.controller === 'ai');
+
+/** Each player's crossed-out options in the notebook checklist, per question. */
+let checklists: Record<string, string[]>[] = [];
+
+// ---------------------------------------------------------------- saving and progress
+
+const SAVE_KEY = 'bs221.save';
+const PROGRESS_KEY = 'bs221.progress';
+interface SaveGame {
+  v: 1;
+  caseId: string;
+  state: GameState;
+  notebooks: { location: LocationId; text: string }[][];
+  checklists: Record<string, string[]>[];
+  log: string[];
+}
+
+function saveGame() {
+  if (!state || !activeCase) return;
+  try {
+    if (state.phase.kind === 'over') {
+      localStorage.removeItem(SAVE_KEY);
+      return;
+    }
+    const data: SaveGame = { v: 1, caseId: activeCase.id, state, notebooks, checklists, log: log.slice(0, 30) };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch { /* storage full or unavailable: the game simply is not saved */ }
+}
+
+function loadSave(): SaveGame | null {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as SaveGame;
+    if (data.v !== 1 || !CASES.some((c) => c.id === data.caseId)) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+const RANK_ORDER = ['Constable', 'Sergeant', 'Inspector'];
+function progress(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+/** Remembers the best rank a person has reached on a case. */
+function recordSolved(caseId: string, rank: string) {
+  const all = progress();
+  const old = all[caseId];
+  if (!old || RANK_ORDER.indexOf(rank) > RANK_ORDER.indexOf(old)) all[caseId] = rank;
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(all)); } catch { /* ignore */ }
+}
+
+async function resumeGame(save: SaveGame) {
+  const c = CASES.find((x) => x.id === save.caseId)!;
+  activeCase = c;
+  caseMin = validateCase(c).minLocations;
+  planner = new AiPlanner(c, Math.random);
+  notebooks = save.notebooks;
+  checklists = save.checklists ?? save.state.players.map(() => ({}));
+  log.splice(0, log.length, ...save.log);
+  state = save.state;
+  syncFigures();
+  snapFigures();
+  view.zoom = baseZoom;
+  centerCamera(true);
+  updateReachable();
+  renderHud();
+  setMood('game');
+  await turnBanner(state.current);
+  if (state.phase.kind === 'roll' || state.phase.kind === 'over') saveGame();
+  if (aiTurn()) void runAi();
+}
+
 const isAi = (player: number) => state?.players[player]?.controller === 'ai';
 const aiTurn = () => !!state && state.phase.kind !== 'over' && isAi(state.current);
 
@@ -63,7 +154,7 @@ async function runAi() {
   try {
     while (aiTurn() && planner) {
       const ph = state!.phase.kind;
-      await sleep(ph === 'move' ? 140 : ph === 'roll' ? 450 : 650);
+      await sleep((ph === 'move' ? 140 : ph === 'roll' ? 450 : 650) * AI_PACE[aiSpeed]);
       await doAction(planner.next(state!, aiDifficulty));
     }
   } finally {
@@ -145,7 +236,7 @@ async function walk(player: number, to: { x: number; y: number }) {
   f.walking = true;
   const u0 = f.u;
   const v0 = f.v;
-  const steps = 8;
+  const steps = isAi(player) ? (aiSpeed === 'instant' ? 1 : aiSpeed === 'fast' ? 3 : 8) : 8;
   for (let i = 1; i <= steps; i++) {
     f.u = u0 + (du * i) / steps;
     f.v = v0 + (dv * i) / steps;
@@ -423,7 +514,8 @@ async function turnBanner(player: number) {
   img.src = portraitUrl(p.character);
   b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', p.controller === 'ai' ? 'is on the case' : 'it is your move'));
   ui.appendChild(b);
-  await sleep(p.controller === 'ai' ? 650 : 1300);
+  if (p.controller === 'ai' && aiSpeed === 'instant') { b.remove(); return; }
+  await sleep(p.controller === 'ai' ? (aiSpeed === 'fast' ? 300 : 650) : 1300);
   b.classList.add('leave');
   await sleep(300);
   b.remove();
@@ -522,6 +614,11 @@ function renderHud() {
   if (!aiTurn()) buttons.appendChild(nb);
   buttons.appendChild(map);
   buttons.appendChild(crt);
+  if (hasAi()) {
+    const sp = el('button', 'ghost', `Computer: ${AI_SPEED_NAME[aiSpeed]}  [S]`);
+    sp.onclick = cycleAiSpeed;
+    buttons.appendChild(sp);
+  }
   buttons.appendChild(mus);
   buttons.appendChild(fx);
 
@@ -550,6 +647,7 @@ function chooseCase(): Promise<Case> {
       resolve(c);
     };
     const inBook = () => CASES.filter((c) => c.book === book);
+    const done = progress();
     const render = () => {
       tabs.replaceChildren();
       for (const b of books) {
@@ -562,6 +660,13 @@ function chooseCase(): Promise<Case> {
         const li = el('li');
         const b = el('button', 'case-item');
         b.append(el('span', 'num', String(c.number)), el('span', 'title', c.title));
+        const best = done[c.id];
+        if (best) {
+          b.classList.add('solved');
+          const mark = el('span', 'best', best);
+          mark.title = `Solved. Best rank: ${best}`;
+          b.appendChild(mark);
+        }
         b.onclick = () => pick(c);
         li.appendChild(b);
         list.appendChild(li);
@@ -655,6 +760,8 @@ function showVerdict(player: number): Promise<void> {
     box.append(img, el('p', 'sub', 'Case closed'), el('h1', '', `${p.name} solves the case!`));
     for (const para of c.explanation) box.appendChild(el('p', 'story', para));
     const rank = rating(p.cluesTaken, caseMin);
+    if (p.controller === 'human') recordSolved(c.id, rank);
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
     box.appendChild(el('p', 'rating', `Clues used: ${p.cluesTaken} (the fewest possible is ${caseMin}). Rank: ${rank}.`));
     const again = el('button', 'start', 'New game');
     again.onclick = () => location.reload();
@@ -668,10 +775,32 @@ function toggleNotebook() {
   if (open) { open.remove(); return; }
   if (!state || !activeCase || document.querySelector('.overlay') || aiTurn()) return;
   const o = overlay('paper-screen notebook');
-  const box = el('div', 'paper');
+  const box = el('div', 'paper wide');
   box.append(el('p', 'sub', `${current().name}\u2019s notebook`), el('h1', '', activeCase.title));
-  for (const para of activeCase.intro) box.appendChild(el('p', 'story small', para));
   if (activeCase.cipher) box.appendChild(el('p', 'cipher', activeCase.cipher));
+  box.appendChild(el('h3', 'question', 'Solution checklist'));
+  box.appendChild(el('p', 'hint', 'Click an answer to cross it off once your clues rule it out.'));
+  const mineCl = (checklists[state.current] ??= {});
+  for (const q of activeCase.questions) {
+    const row = el('div', 'check-row');
+    row.appendChild(el('div', 'check-q', q.prompt));
+    const chips = el('div', 'check-opts');
+    for (const opt of q.options) {
+      const crossed = () => (mineCl[q.id] ?? []).includes(opt.id);
+      const chip = el('button', crossed() ? 'check-opt crossed' : 'check-opt', opt.label);
+      chip.onclick = () => {
+        const list = (mineCl[q.id] ??= []);
+        const i = list.indexOf(opt.id);
+        if (i >= 0) list.splice(i, 1);
+        else list.push(opt.id);
+        chip.classList.toggle('crossed', crossed());
+        saveGame();
+      };
+      chips.appendChild(chip);
+    }
+    row.appendChild(chips);
+    box.appendChild(row);
+  }
   box.appendChild(el('h3', 'question', 'Clues'));
   const mine = notebooks[state.current] ?? [];
   if (!mine.length) box.appendChild(el('p', 'hint', 'No clues yet.'));
@@ -680,8 +809,8 @@ function toggleNotebook() {
     p.append(el('b', '', `${LOCATIONS[n.location].name}: `), document.createTextNode(n.text));
     box.appendChild(p);
   }
-  box.appendChild(el('h3', 'question', 'Questions'));
-  for (const q of activeCase.questions) box.appendChild(el('p', 'note', `${q.prompt}  ${q.options.map((x) => x.label).join(' \u00b7 ')}`));
+  box.appendChild(el('h3', 'question', 'The case'));
+  for (const para of activeCase.intro) box.appendChild(el('p', 'story small', para));
   const close = el('button', 'start', 'Close  [N]');
   close.onclick = toggleNotebook;
   box.appendChild(close);
@@ -756,9 +885,24 @@ function showTitle() {
   const o = overlay('setup title');
   o.style.backgroundImage = `url(${TITLE_URL})`;
   const menu = el('div', 'title-menu');
-  const start = el('button', 'start', 'Start');
+  const save = loadSave();
+  const start = el('button', 'start', save ? 'New game' : 'Start');
   const how = el('button', 'start ghost', 'How to Play');
   const about = el('button', 'start ghost', 'About');
+  if (save) {
+    const cont = el('button', 'start', 'Continue');
+    const c = CASES.find((x) => x.id === save.caseId)!;
+    cont.title = `${c.title}, round ${save.state.turn}`;
+    cont.onclick = () => {
+      document.removeEventListener('keydown', onKey);
+      unlockAudio();
+      sfx.click();
+      o.remove();
+      void resumeGame(save);
+    };
+    start.classList.add('ghost');
+    menu.append(cont);
+  }
   menu.append(start, how, about);
   o.appendChild(menu);
   const go = () => {
@@ -783,13 +927,15 @@ function showTitle() {
 const HOW_TO_PLAY: [string, string][] = [
   ['The object', 'Solve the case before the other detectives. Gather clues around London, then return to 221B Baker Street with a Scotland Yard badge and present your solution.'],
   ['Moving', 'Roll the die with Space, then walk with the arrow keys. You may step back over your own path to take a step back. Press Enter to end your move early. Stepping onto a red arrow takes you inside; entering a place ends your turn.'],
-  ['Clues', 'Every place except 221B gives a clue. Not every clue matters, and some only make sense together with another. Your clues are kept in your Notebook (N). The fewer places you need, the higher your rank.'],
+  ['Clues', 'Every place except 221B gives a clue. Not every clue matters, and some only make sense together with another. Your clues are kept in your Notebook (N), where you can also cross off the answers you have ruled out. The fewer places you need, the higher your rank.'],
   ['Badges and locks', 'Scotland Yard gives you a badge. You may spend it to lock a place after taking its clue, so others need a key to enter. You need a badge to present a solution, and a wrong answer costs it.'],
   ['Keys', 'You start with one key; the Locksmith cuts new ones. A key opens a locked place or a manhole. You can carry only one key and one badge at a time.'],
   ['Tunnels and cabs', 'The manholes near Scotland Yard and the Locksmith lead to secret tunnels (T), which drop you somewhere random. The Carriage Depot sends a cab to any place you choose.'],
   ['Slippery places', 'Take care near the Park and the Dock: with steps to spare, you may slip in whether you meant to or not.'],
-  ['Hot seat', 'Up to four detectives share one screen. Each keeps a private notebook; look away while others read theirs.'],
-  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · C CRT · U music · E effects'],
+  ['Opponents', 'Detectives you do not play are played by the computer, if you like: Constables are hasty, Sergeants methodical, Inspectors sharp. They only know the clues they have found themselves.'],
+  ['Hot seat', 'Up to four people share one screen. Each keeps a private notebook; look away while others read theirs.'],
+  ['Saving', 'The game saves itself at the start of every turn. Choose Continue on the title screen to carry on.'],
+  ['Keys at a glance', 'Space roll · Arrows walk · Enter end move · T tunnel · N notebook · M map · S computer pace · C CRT · U music · E effects'],
 ];
 
 const ABOUT: [string, string][] = [
@@ -879,6 +1025,19 @@ function showSetup() {
     diffBtns.push(b);
     diffRow.appendChild(b);
   }
+  const speedRow = el('div', 'difficulty');
+  speedRow.appendChild(el('span', 'label', 'Their pace:'));
+  const speedBtns: HTMLButtonElement[] = [];
+  for (const sp of AI_SPEEDS) {
+    const b = el('button', sp === aiSpeed ? 'diff on' : 'diff', AI_SPEED_NAME[sp]);
+    b.onclick = () => {
+      aiSpeed = sp;
+      try { localStorage.setItem('bs221.aispeed', sp); } catch { /* ignore */ }
+      speedBtns.forEach((x, k) => x.classList.toggle('on', AI_SPEEDS[k] === sp));
+    };
+    speedBtns.push(b);
+    speedRow.appendChild(b);
+  }
   startBtn.onclick = () => {
     const chosen = CHARACTERS.filter((c) => seats[c] !== 'off');
     if (!chosen.some((c) => seats[c] === 'human')) return;
@@ -894,6 +1053,7 @@ function showSetup() {
       planner = new AiPlanner(c, Math.random);
       await showIntro(c);
       notebooks = players.map(() => []);
+      checklists = players.map(() => ({}));
       state = createGame({ players, solution: solutionOf(c) }, (Date.now() & 0x7fffffff) | 0);
       syncFigures();
       view.zoom = baseZoom;
@@ -905,7 +1065,7 @@ function showSetup() {
     });
   };
   refresh();
-  box.append(grid, diffRow, blurb, startBtn);
+  box.append(grid, diffRow, blurb, speedRow, startBtn);
   o.appendChild(box);
 }
 
@@ -924,6 +1084,10 @@ document.addEventListener('keydown', (ev) => {
   }
   if (ev.key === 'c' || ev.key === 'C') {
     toggleCrt();
+    return;
+  }
+  if ((ev.key === 's' || ev.key === 'S') && hasAi()) {
+    cycleAiSpeed();
     return;
   }
   if (ev.key === 'u' || ev.key === 'U') {

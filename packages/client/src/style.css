@@ -261,3 +261,12 @@ button:disabled { opacity: 0.4; cursor: default; }
 .diff-blurb { font-family: var(--serif); font-style: italic; color: #c8b48a; font-size: 16px; margin: 6px 0 10px; min-height: 1.3em; }
 .start:disabled { opacity: 0.4; cursor: not-allowed; }
 #hud .thinking { font-family: var(--serif); font-style: italic; color: #e8dcc0; font-size: 18px; align-self: center; padding: 0 10px; }
+
+/* Notebook checklist and case progress */
+.check-row { margin: 8px 0; }
+.check-q { font-family: var(--caps); font-size: 18px; color: #3a1f0a; margin-bottom: 4px; }
+.check-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.check-opt { background: #efe2c0; color: #2a1a0c; box-shadow: none; font-family: var(--serif); font-size: 17px; padding: 3px 12px; }
+.check-opt.crossed { text-decoration: line-through; color: #8a7458; background: #e2d2ac; opacity: 0.75; }
+.case-item.solved .title { color: #4a3a24; }
+.case-item .best { margin-left: auto; font-family: var(--caps); font-size: 14px; color: #6a1a0a; border: 1px solid #a8844a; padding: 0 6px; border-radius: 3px; white-space: nowrap; }
