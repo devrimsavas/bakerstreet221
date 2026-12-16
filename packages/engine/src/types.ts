@@ -1,0 +1,108 @@
+export type LocationId =
+  | 'bakerstreet'
+  | 'scotlandyard'
+  | 'locksmith'
+  | 'carriagedepot'
+  | 'park'
+  | 'dock'
+  | 'pub'
+  | 'museum'
+  | 'apothecary'
+  | 'pawnbroker'
+  | 'hotel'
+  | 'bank'
+  | 'playhouse'
+  | 'newspaper'
+  | 'tobacconist';
+
+export type LandmarkId = 'postoffice' | 'station' | 'filler';
+
+export type Dir = 'up' | 'down' | 'left' | 'right';
+
+export interface Cell {
+  x: number;
+  y: number;
+}
+
+export type CharacterId = 'holmes' | 'watson' | 'lestrade' | 'adler';
+
+export type ControllerKind = 'human' | 'ai' | 'remote';
+
+export interface PlayerConfig {
+  name: string;
+  character: CharacterId;
+  controller: ControllerKind;
+}
+
+export interface GameConfig {
+  players: PlayerConfig[];
+}
+
+export interface PlayerState {
+  id: number;
+  name: string;
+  character: CharacterId;
+  controller: ControllerKind;
+  pos: Cell;
+  hasKey: boolean;
+  hasBadge: boolean;
+  /** Every entry that yielded a clue. Drives the rating. */
+  cluesTaken: number;
+  /** Clues received per location; the next clue index at that location. */
+  visits: Partial<Record<LocationId, number>>;
+}
+
+/** Choice offered inside a location. */
+export type ChoiceOption = 'clue' | 'badge' | 'key' | `cab:${LocationId}`;
+
+export type Phase =
+  | { kind: 'roll' }
+  | { kind: 'move'; roll: number; path: Cell[] }
+  | { kind: 'choice'; location: LocationId; options: ChoiceOption[] }
+  | { kind: 'lock'; location: LocationId }
+  | { kind: 'over'; winner: number };
+
+export interface GameState {
+  players: PlayerState[];
+  current: number;
+  turn: number;
+  phase: Phase;
+  /** Location -> id of the player who locked it. */
+  locks: Partial<Record<LocationId, number>>;
+  /** Internal state of the seeded RNG. */
+  rng: number;
+}
+
+export type Action =
+  | { type: 'roll' }
+  | { type: 'step'; dir: Dir }
+  | { type: 'endMove' }
+  | { type: 'enterTunnel' }
+  | { type: 'choose'; option: ChoiceOption }
+  | { type: 'lock' }
+  | { type: 'skipLock' };
+
+export type EntryVia = 'door' | 'cab' | 'tunnel' | 'slip';
+
+export type GameEvent =
+  | { type: 'rolled'; player: number; value: number }
+  | { type: 'moved'; player: number; to: Cell; stepsLeft: number }
+  | { type: 'stepUndone'; player: number; to: Cell; stepsLeft: number }
+  | { type: 'slipped'; player: number; location: LocationId }
+  | { type: 'usedKey'; player: number; location: LocationId | 'tunnel' }
+  | { type: 'entered'; player: number; location: LocationId; via: EntryVia }
+  | { type: 'clue'; player: number; location: LocationId; index: number }
+  | { type: 'gotBadge'; player: number }
+  | { type: 'gotKey'; player: number }
+  | { type: 'tunnel'; player: number; from: Cell; to: LocationId }
+  | { type: 'cab'; player: number; to: LocationId }
+  | { type: 'locked'; player: number; location: LocationId }
+  | { type: 'readyToSolve'; player: number }
+  | { type: 'turnEnded'; player: number; next: number };
+
+export class IllegalActionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'IllegalActionError';
+  }
+}
