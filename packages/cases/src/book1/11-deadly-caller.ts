@@ -8,7 +8,7 @@ export const deadlyCaller: Case = {
   title: 'The Deadly Caller',
   intro: [
     'The Lyons family reunion at the Hotel is off. This morning the wealthy head of the family, Mrs Griselda Lyons, was found poisoned in her room. The door and windows were locked from inside, and there was nothing to eat or drink in the room.',
-    'The manager, Giles Hagedorn, went up after a guest complained of a whistling radiator. Mrs Lyons gasped three words before she died: "I called him." The Yard has arrested the bellhop, Bruce Sinclair, who admits she rang for him in the night to open the heating vent beside her bed.',
+    'The manager, Giles Hagedorn, went up after a guest complained of a whistling radiator. Mrs Lyons gasped three words before she died: “I called him.” The Yard has arrested the bellhop, Bruce Sinclair, who admits she rang for him in the night to open the heating vent beside her bed.',
     'Her stepson, Captain Victor Juno, just back from service in India, says the family took adjoining suites and spent the afternoon picnicking in the Park, where there was a quarrel. Against her mother’s wishes, Priscilla Lyons had invited Homer Mayhew, a Bank teller who has been courting her.',
     'In the evening, at the Pub, Mrs Lyons introduced her fiancé, Lorenzo Marchetti, a flamboyant man many years younger than she. To clear Sinclair, Holmes must find the killer, the weapon and the motive.',
   ],
@@ -59,7 +59,7 @@ export const deadlyCaller: Case = {
       clue('k1', 'testimony', 'The quarrel at the picnic was about Priscilla’s young man, and it was over by tea. They were all laughing when they left.', out('motive', ['quarrel'])),
     ],
     dock: [
-      clue('d1', 'evidence', 'Captain Juno’s luggage from Bombay included a covered basket with air holes, marked "Live. Handle with care."'),
+      clue('d1', 'evidence', 'Captain Juno’s luggage from Bombay included a covered basket with air holes, marked “Live. Handle with care.”'),
     ],
     locksmith: [
       clue('l1', 'evidence', 'The heating vent beside her bed opens into a shaft shared with the next suite: Captain Juno’s.'),
@@ -79,6 +79,6 @@ export const deadlyCaller: Case = {
   },
   explanation: [
     'Captain Victor Juno feared his stepmother’s marriage to Marchetti would cost him his inheritance. He came home from India with a trained cobra.',
-    'He set the radiator in her room to whistle at the pitch the snake was trained to follow, and released it into the ventilation shaft from his own room. When Mrs Lyons heard something moving, she rang for the bellhop to open the vent. "I called him": she had let the killer in herself.',
+    'He set the radiator in her room to whistle at the pitch the snake was trained to follow, and released it into the ventilation shaft from his own room. When Mrs Lyons heard something moving, she rang for the bellhop to open the vent. “I called him”: she had let the killer in herself.',
   ],
 };

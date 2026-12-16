@@ -64,7 +64,7 @@ export const amorousSailor: Case = {
       clue('p1', 'testimony', 'Our make-up girl noticed: the lady in black had painted her lips very thickly, but under the veil she never once touched them.'),
     ],
     dock: [
-      clue('d1', 'evidence', 'The ship from Singapore that arrived three days before the wedding carried one woman travelling alone, booked as "Mrs W. D."'),
+      clue('d1', 'evidence', 'The ship from Singapore that arrived three days before the wedding carried one woman travelling alone, booked as “Mrs W. D.”'),
     ],
     carriagedepot: [
       clue('c1', 'herring', 'Mitzi’s father hired four carriages for the wedding and haggled over every one.'),

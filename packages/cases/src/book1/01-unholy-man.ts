@@ -86,7 +86,7 @@ export const unholyMan: Case = {
       clue('a1', 'evidence', 'Only one customer bought that brand of aspirin this month: Earl Longworth, for the headaches the stage lights give him.'),
     ],
     museum: [
-      clue('m1', 'fact', 'Earl Longworth is a recognised authority on old manuscripts. Last week he examined a "Bible" for the Duke, and would not say what lay inside its covers.'),
+      clue('m1', 'fact', 'Earl Longworth is a recognised authority on old manuscripts. Last week he examined a “Bible” for the Duke, and would not say what lay inside its covers.'),
     ],
     pawnbroker: [
       clue('w1', 'testimony', 'A man offered me a handwritten book this morning and ran off when I asked where it came from. The verse in it looked very old.'),

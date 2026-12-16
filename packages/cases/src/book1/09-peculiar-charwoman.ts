@@ -78,6 +78,6 @@ export const peculiarCharwoman: Case = {
   },
   explanation: [
     'Daniel Ferguson split his week between his London and Liverpool shops, and kept a wife in each city. Louise in London; Bessie, newly married, in Liverpool.',
-    'When Bessie arrived unannounced to surprise her husband, Ferguson led her into the smoking shed behind the shop, bolted the door from outside and lit the hickory fire. Then he dressed her in a charwoman’s clothes and "found" his new employee dead of overwork.',
+    'When Bessie arrived unannounced to surprise her husband, Ferguson led her into the smoking shed behind the shop, bolted the door from outside and lit the hickory fire. Then he dressed her in a charwoman’s clothes and “found” his new employee dead of overwork.',
   ],
 };

@@ -37,7 +37,7 @@ export const emptyHandedThief: Case = {
       clue('y1', 'evidence', 'The wounds are an inch wide but shallow, made by a dull, flat blade. Too broad for a hatpin, too blunt for a kitchen knife.', out('weapon', ['hatpin', 'knife'])),
     ],
     pawnbroker: [
-      clue('w1', 'evidence', 'Two years ago Galton had me make a paste copy of every Renshaw stone. The "broken glass" in his study is that paste, crushed to powder, not a shard you could stab with.', out('weapon', ['glass'])),
+      clue('w1', 'evidence', 'Two years ago Galton had me make a paste copy of every Renshaw stone. The “broken glass” in his study is that paste, crushed to powder, not a shard you could stab with.', out('weapon', ['glass'])),
     ],
     bank: [
       clue('b1', 'fact', 'The real diamonds were sold long ago. Whatever was in that safe was worth nothing to a thief.', out('motive', ['robbery'], ['w1'])),
@@ -77,7 +77,7 @@ export const emptyHandedThief: Case = {
     ],
   },
   explanation: [
-    'Beatrice opened the safe, as she often did, to look at her mother’s diamonds. A stone fell and she stepped on it, and it crushed to powder under her foot. One after another she smashed the "jewels" with the letter opener from the desk: all paste.',
+    'Beatrice opened the safe, as she often did, to look at her mother’s diamonds. A stone fell and she stepped on it, and it crushed to powder under her foot. One after another she smashed the “jewels” with the letter opener from the desk: all paste.',
     'Her husband had sold the real diamonds and spent the money. When Galton came in with his latest pile of unpaid bills, she stabbed him with the letter opener, hid the box, and went to dine with her father.',
   ],
 };

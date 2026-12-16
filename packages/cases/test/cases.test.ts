@@ -16,7 +16,7 @@ describe('casebook', () => {
   }
 
   it('has a decodable cipher in The Coded Message', () => {
-    const c = CASES.find((x) => x.cipher)!;
+    const c = CASES.find((x) => x.id === 'cb1-04')!;
     const plain = [...c.cipher!].map((ch) => String.fromCharCode(((ch.charCodeAt(0) - 65 + 1) % 26) + 65)).reverse().join('');
     expect(plain).toBe('PEARLSINSIDECANARY');
   });

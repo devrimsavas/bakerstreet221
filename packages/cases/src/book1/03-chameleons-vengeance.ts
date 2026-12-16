@@ -80,7 +80,7 @@ export const chameleonsVengeance: Case = {
       clue('h1', 'herring', 'Madam Leslie keeps a suite here and sends flowers to every performer she admires.'),
     ],
     newspaper: [
-      clue('n1', 'fact', 'One year ago today Sherlock Holmes captured the Chameleon. At his trial he swore that Holmes would "go out with a bang".'),
+      clue('n1', 'fact', 'One year ago today Sherlock Holmes captured the Chameleon. At his trial he swore that Holmes would “go out with a bang”.'),
     ],
   },
   explanation: [

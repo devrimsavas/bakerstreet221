@@ -41,7 +41,7 @@ export const codedMessage: Case = {
       clue('d1', 'testimony', 'I serviced every one of Harmon’s clocks the week before he died. I had them all open on my bench.', out('message', ['clock'])),
     ],
     scotlandyard: [
-      clue('y1', 'fact', 'Our code men tried every simple key without success. Holmes remarked: "A man who lives backwards may write backwards too."'),
+      clue('y1', 'fact', 'Our code men tried every simple key without success. Holmes remarked: “A man who lives backwards may write backwards too.”'),
     ],
     hotel: [
       clue('h1', 'fact', 'In the oldest schoolboy codes, each letter is simply its neighbour in the alphabet.'),

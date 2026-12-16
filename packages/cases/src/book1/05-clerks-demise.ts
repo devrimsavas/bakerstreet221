@@ -9,7 +9,7 @@ export const clerksDemise: Case = {
   intro: [
     'On one of the coldest mornings in memory, Inspector Gregson and his assistant, Inspector Alfred Cooke, call at Baker Street. The tobacco clerk Manfred Maloney has been found stabbed in the Tobacconist’s shop.',
     'Near the body lay a puddle of water and a rolled newspaper. Maloney’s finger was bloody, and the word ERIN was scrawled in blood on the cigar case above him. Gregson is looking for a woman called Erin. Cooke believes ERIN is the code word of the Erse Kernes, an Irish revolutionary band.',
-    'The shop had been searched in a hurry. Beside a photograph of Maloney hangs a calendar, with today marked "D.H. 9.00". No weapon was found, and there are no witnesses: the body was found by the cabman Daniel Hardy, who came in for tobacco.',
+    'The shop had been searched in a hurry. Beside a photograph of Maloney hangs a calendar, with today marked “D.H. 9.00”. No weapon was found, and there are no witnesses: the body was found by the cabman Daniel Hardy, who came in for tobacco.',
     'Holmes promises to find the killer, the weapon and the motive.',
   ],
   questions: [
@@ -77,7 +77,7 @@ export const clerksDemise: Case = {
     ],
   },
   explanation: [
-    'Alfred Cooke was born Donald Hobson and was dishonourably discharged from the army. He changed his name, joined Scotland Yard and married, and no one knew his past. Manfred Maloney, his old army comrade, recognised him and began to blackmail him: "D.H. 9.00" was their meeting.',
+    'Alfred Cooke was born Donald Hobson and was dishonourably discharged from the army. He changed his name, joined Scotland Yard and married, and no one knew his past. Manfred Maloney, his old army comrade, recognised him and began to blackmail him: “D.H. 9.00” was their meeting.',
     'Cooke stabbed Maloney with an icicle snapped from the gutter, which melted into the puddle by the body, searched the shop for his letters, and then steered the investigation towards an Irish plot.',
   ],
 };

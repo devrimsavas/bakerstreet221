@@ -9,7 +9,7 @@ export const unknownVictim: Case = {
   intro: [
     'Holmes and Watson are at a party given by Sir Barry Auguston and his wife Claudia. Among the guests are their friends Mr and Mrs Jeffrey Riverside, the Reverend Allen J. Lakely, Elliot Maylard of the Playhouse, and the famous novelist Priscilla Ellington. The guest of honour, General Carl Seagram, arrives in full dress uniform with his sword at his side.',
     'At half past ten a scream comes from upstairs. Holmes, Watson and Auguston find the maid in the doorway of the guest bedroom. On the bed lies a man stabbed through the heart. Beside him is a bloody sword, at once recognised as the General’s. The General himself is nowhere to be found.',
-    'Inspector Lestrade arrives and establishes one strange fact: nobody present has ever seen the dead man before. "The General killed him and fled," he says. "Find the General and we have our answers." Holmes is not so sure.',
+    'Inspector Lestrade arrives and establishes one strange fact: nobody present has ever seen the dead man before. “The General killed him and fled,” he says. “Find the General and we have our answers.” Holmes is not so sure.',
     'Holmes sets out to find the real murderer, the identity of the victim, and the motive.',
   ],
   questions: [
@@ -78,6 +78,6 @@ export const unknownVictim: Case = {
   },
   explanation: [
     'Lady Claudia confessed to her husband that she had had an affair with General Seagram. Barry Auguston planned his revenge for the party.',
-    'He lured the General upstairs to "see the house", asked to look at his sword, forced him at sword-point into a tweed suit, and stabbed him. Then he shaved off the General’s beard and moustache so no one would know him, and left the body with the sword. Scotland Yard would hunt for a missing General and never find him.',
+    'He lured the General upstairs to “see the house”, asked to look at his sword, forced him at sword-point into a tweed suit, and stabbed him. Then he shaved off the General’s beard and moustache so no one would know him, and left the body with the sword. Scotland Yard would hunt for a missing General and never find him.',
   ],
 };

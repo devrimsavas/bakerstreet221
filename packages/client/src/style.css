@@ -211,7 +211,7 @@ body.crt #crt {
 .paper .note { text-align: left; font-size: 20px; margin: 6px 0; }
 .paper .rating { font-family: var(--caps); font-size: 24px; margin: 18px 0; }
 .paper .portrait.verdict { width: 260px; height: 170px; }
-.case-list { list-style: none; padding: 0; margin: 10px 0 16px; text-align: left; columns: 2; column-gap: 28px; }
+.case-list { list-style: none; padding: 0; margin: 10px 0 16px; text-align: left; columns: 3; column-gap: 28px; }
 .case-list li { break-inside: avoid; }
 .case-item {
   width: 100%; display: flex; gap: 18px; align-items: baseline; text-align: left;
@@ -224,3 +224,4 @@ body.crt #crt {
 .answer { background: #efe2c0; color: #2a1a0c; box-shadow: none; font-family: var(--serif); font-size: 20px; }
 .answer.on { background: #3a1f0a; color: #f2e6c8; }
 button:disabled { opacity: 0.4; cursor: default; }
+.paper > button.start { margin-top: 16px; }

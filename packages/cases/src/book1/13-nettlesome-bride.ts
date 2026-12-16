@@ -8,7 +8,7 @@ export const nettlesomeBride: Case = {
   title: 'The Nettlesome Bride',
   intro: [
     'Miss Imogene Boylan, engaged to the Squire of Warwick, was found this morning in her suite at the Hotel, stabbed to death in front of a full-length dressing mirror. Her engagement ring had been taken from her finger.',
-    'The Yard has questioned four people, each of whom had felt the bride’s temper this week. The seamstress Penelope Holloway had angered her with delays to the trousseau. The society columnist Matthew Pratt had printed a sneering "Cinderella" story about the match.',
+    'The Yard has questioned four people, each of whom had felt the bride’s temper this week. The seamstress Penelope Holloway had angered her with delays to the trousseau. The society columnist Matthew Pratt had printed a sneering “Cinderella” story about the match.',
     'Her cousin, Curt Rhodes, had pressed her to get the Squire to lend money to his failing Tobacconist’s shop. And the Squire himself had grown more and more troubled by his fiancée’s moods.',
     'Holmes must find the killer, the motive and the weapon.',
   ],
@@ -61,7 +61,7 @@ export const nettlesomeBride: Case = {
       clue('l1', 'evidence', 'The suite door was not forced. The bride opened it herself to someone she was expecting. Her dressmaker was due at nine for a fitting.'),
     ],
     hotel: [
-      clue('h1', 'testimony', 'Just after nine the chambermaid heard the bride shout through the door: "He was never yours, and he never will be!"'),
+      clue('h1', 'testimony', 'Just after nine the chambermaid heard the bride shout through the door: “He was never yours, and he never will be!”'),
     ],
     carriagedepot: [
       clue('c1', 'testimony', 'At half past nine I drove a woman with a sewing basket from the Hotel. She cried all the way and kept turning something over in her fingers.'),

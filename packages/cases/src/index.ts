@@ -15,12 +15,30 @@ import { spinstersWill } from './book1/12-spinsters-will';
 import { nettlesomeBride } from './book1/13-nettlesome-bride';
 import { amorousSailor } from './book1/14-amorous-sailor';
 import { unknownVictim } from './book1/15-unknown-victim';
+import { kidnappedSongstress } from './book1/16-kidnapped-songstress';
+import { poisonedPokerPlayer } from './book1/17-poisoned-poker-player';
+import { gluttonousGossip } from './book1/18-gluttonous-gossip';
+import { wellInformedThief } from './book1/19-well-informed-thief';
+import { limpingTaxCollector } from './book1/20-limping-tax-collector';
+import { fallenAngel } from './book1/21-fallen-angel';
+import { alphabetSpy } from './book1/22-alphabet-spy';
+import { mysteriousSkull } from './book1/23-mysterious-skull';
+import { musicalMurder } from './book1/24-musical-murder';
+import { eyeOfTheEiger } from './book1/25-eye-of-the-eiger';
+import { randomMurders } from './book1/26-random-murders';
+import { moriartysChallenge } from './book1/27-moriartys-challenge';
+import { doctorsLastLament } from './book1/28-doctors-last-lament';
+import { mysteriousMurder } from './book1/29-mysterious-murder';
+import { murderedStockbroker } from './book1/30-murdered-stockbroker';
 import type { Case } from './types';
 
 export const CASES: Case[] = [
   unholyMan, silverPatch, chameleonsVengeance, codedMessage, clerksDemise,
   rewrittenDeath, pillagedPawnbroker, emptyHandedThief, peculiarCharwoman, duchessDemise,
   deadlyCaller, spinstersWill, nettlesomeBride, amorousSailor, unknownVictim,
+  kidnappedSongstress, poisonedPokerPlayer, gluttonousGossip, wellInformedThief, limpingTaxCollector,
+  fallenAngel, alphabetSpy, mysteriousSkull, musicalMurder, eyeOfTheEiger,
+  randomMurders, moriartysChallenge, doctorsLastLament, mysteriousMurder, murderedStockbroker,
 ];
 
 export function solutionOf(c: Case): Record<string, string> {

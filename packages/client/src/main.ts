@@ -477,7 +477,7 @@ function chooseCase(): Promise<Case> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
     const box = el('div', 'paper wide');
-    box.append(el('h1', '', 'Case Selection'), el('p', 'sub', 'Casebook One \u2014 choose a mystery'));
+    box.append(el('h1', '', 'Case Selection'), el('p', 'sub', 'The Adventures of Casebook One \u2014 choose a mystery'));
     const list = el('ol', 'case-list');
     const pick = (c: Case) => {
       o.remove();
@@ -487,7 +487,7 @@ function chooseCase(): Promise<Case> {
     CASES.forEach((c) => {
       const li = el('li');
       const b = el('button', 'case-item');
-      b.append(el('span', 'num', String(c.number)), el('span', 'title', `The Adventure of ${c.title.replace(/^The /, 'the ')}`));
+      b.append(el('span', 'num', String(c.number)), el('span', 'title', c.title));
       b.onclick = () => pick(c);
       li.appendChild(b);
       list.appendChild(li);

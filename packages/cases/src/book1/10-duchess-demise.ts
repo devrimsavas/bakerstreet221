@@ -9,7 +9,7 @@ export const duchessDemise: Case = {
   intro: [
     'This afternoon the kindly Duchess of Barrington was found in her sitting room at Barrington Manor, killed by a blow from the fireplace poker. The housemaid, Maggie Wyatt, says a bridge party was going on below. The Duchess, a fine player, only watched.',
     'The players were Lucy Blackthorn, her niece; Colin Rodney, Lucy’s suitor; Alex Stafford, a retired music-hall performer; and Vera Bigelow, a charming young woman whose past nobody knows. Rodney, losing every hand, was rude to the Duchess, and did his hopes of marrying Lucy no good.',
-    'Upset, the Duchess went up to her sitting room and asked each player to visit her while they sat out a hand as dummy. After Rodney’s visit she called down for Stafford. As Stafford came out, everyone heard her call through the door, in a high, strained voice: "You’ll help me, won’t you, Alex?" He nodded.',
+    'Upset, the Duchess went up to her sitting room and asked each player to visit her while they sat out a hand as dummy. After Rodney’s visit she called down for Stafford. As Stafford came out, everyone heard her call through the door, in a high, strained voice: “You’ll help me, won’t you, Alex?” He nodded.',
     'Nobody heard her speak again. From then on the players never left each other’s sight, and the sitting room door was in plain view of the card table. Holmes must find the killer, the motive and how the alibi was made.',
   ],
   questions: [
@@ -43,7 +43,7 @@ export const duchessDemise: Case = {
       clue('h1', 'testimony', 'Miss Bigelow lodges with us. She told me she went up first of all, and the Duchess spoke with Mr Rodney after her.', out('killer', ['vera'])),
     ],
     dock: [
-      clue('d1', 'fact', 'Vera Bigelow’s "obscure origins": she is the daughter of a sea captain from Hull, nothing worse. There is no secret in her past to hide.', out('motive', ['blackmail'])),
+      clue('d1', 'fact', 'Vera Bigelow’s “obscure origins”: she is the daughter of a sea captain from Hull, nothing worse. There is no secret in her past to hide.', out('motive', ['blackmail'])),
     ],
     newspaper: [
       clue('n1', 'fact', 'The Barrington estate is entailed to a cousin in Canada. Not one of the card players stands to inherit a penny.', out('motive', ['inheritance'])),
@@ -61,7 +61,7 @@ export const duchessDemise: Case = {
       clue('y1', 'evidence', 'When the body was found, it was already cold and the blood on the poker had dried. She died well before the last visit ended.'),
     ],
     playhouse: [
-      clue('p1', 'fact', 'For twenty years Alex Stafford topped the bill in the halls as "The Great Stafford", the voice-thrower. He could make a dummy sing from the back of the gallery.'),
+      clue('p1', 'fact', 'For twenty years Alex Stafford topped the bill in the halls as “The Great Stafford”, the voice-thrower. He could make a dummy sing from the back of the gallery.'),
     ],
     bank: [
       clue('b1', 'evidence', 'This month Mr Stafford has paid in three hundred pounds, all of it winnings from the Duchess’s card evenings.'),
@@ -78,6 +78,6 @@ export const duchessDemise: Case = {
   },
   explanation: [
     'The Duchess had found out that Alex Stafford was cheating her guests at cards. When he came up, she demanded he return his winnings. In a rage he struck her with the poker.',
-    'Then he made his alibi with his old music-hall art. As he stepped out, he threw his voice behind the door: "You’ll help me, won’t you, Alex?" The Duchess was already dead.',
+    'Then he made his alibi with his old music-hall art. As he stepped out, he threw his voice behind the door: “You’ll help me, won’t you, Alex?” The Duchess was already dead.',
   ],
 };

@@ -10,13 +10,13 @@ export const pillagedPawnbroker: Case = {
     'Early this morning Miles Balfour, owner of the Pawnbroker’s shop, was found stabbed to death behind his counter. The front door lock had been broken and five pounds eleven shillings were gone from the till.',
     'The Yard’s inventory shows an odd haul besides: yesterday’s newspaper, a porcelain flower vase, a ball of string, and the helmet from a full suit of Old English armour.',
     'His widow, Eunice, can add little. Balfour had bought the shop from Alistair Krebs and complained of it constantly. She remembers only three customers this week: the reporter Henry Kirk, who redeemed some books; Mrs Phyllis Cahill, who sold the contents of her husband John’s attic; and Wilbur Partridge of the Playhouse, who pawned a prop box he had no key for.',
-    'The Yard has arrested Paulie "The Pick" Chandler, a petty thief seen nearby. Holmes is sure there is more to it, and sets out to find the killer, the weapon and the motive.',
+    'The Yard has arrested Paulie “The Pick” Chandler, a petty thief seen nearby. Holmes is sure there is more to it, and sets out to find the killer, the weapon and the motive.',
   ],
   questions: [
     {
       id: 'killer',
       prompt: 'Who killed Miles Balfour?',
-      options: [opt('cahill', 'John Cahill'), opt('chandler', 'Paulie "The Pick" Chandler'), opt('kirk', 'Henry Kirk'), opt('partridge', 'Wilbur Partridge')],
+      options: [opt('cahill', 'John Cahill'), opt('chandler', 'Paulie “The Pick” Chandler'), opt('kirk', 'Henry Kirk'), opt('partridge', 'Wilbur Partridge')],
       answer: 'cahill',
     },
     {

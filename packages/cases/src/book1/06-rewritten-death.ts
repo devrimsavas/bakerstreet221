@@ -58,7 +58,7 @@ export const rewrittenDeath: Case = {
       clue('k1', 'testimony', 'Every morning a young actor rehearses here, always the same speech, Garrick’s, never his own.'),
     ],
     pawnbroker: [
-      clue('w1', 'evidence', 'A carbine was redeemed here on the day of the murder by a young man who signed the ticket "V. H."'),
+      clue('w1', 'evidence', 'A carbine was redeemed here on the day of the murder by a young man who signed the ticket “V. H.”'),
     ],
     locksmith: [
       clue('l1', 'herring', 'Bennett had the stage door lock changed last week, after a burglary of the costume store.'),

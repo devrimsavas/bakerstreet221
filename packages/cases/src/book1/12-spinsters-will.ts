@@ -7,9 +7,9 @@ export const spinstersWill: Case = {
   number: 12,
   title: 'The Spinster’s Will',
   intro: [
-    'The wealthy spinster Miss Murgatroyd Pierpoint has died in her sleep in her townhouse near the Park. On her nightstand: an unread newspaper, a packet of aspirin, and a bottle of brandy she kept "for medicinal purposes".',
+    'The wealthy spinster Miss Murgatroyd Pierpoint has died in her sleep in her townhouse near the Park. On her nightstand: an unread newspaper, a packet of aspirin, and a bottle of brandy she kept “for medicinal purposes”.',
     'Her will was read this morning. Her niece, Florence Catlett, gets five thousand pounds, forfeit if she marries within five years, which made her fiancé, the stevedore Elmo Wadsworth, explode. The maid, Daphne Farber, gets two thousand a year for as long as she cares for the poodle, Flopsy.',
-    'To the druggist Ward Ramsey, Miss Pierpoint mockingly left a worked-out gold mine, "as worthless as his promises to marry me". Ramsey took it well; she had enjoyed telling him about it for years. The rest goes to the lawyer Meredith Ballard, on whom the short-sighted old lady relied for everything.',
+    'To the druggist Ward Ramsey, Miss Pierpoint mockingly left a worked-out gold mine, “as worthless as his promises to marry me”. Ramsey took it well; she had enjoyed telling him about it for years. The rest goes to the lawyer Meredith Ballard, on whom the short-sighted old lady relied for everything.',
     'Dr Watson examined her last week and found her in excellent health. He suspects foul play. Holmes must find the killer, the weapon and the motive.',
   ],
   questions: [
@@ -49,7 +49,7 @@ export const spinstersWill: Case = {
       clue('c1', 'testimony', 'I drove Lawyer Ballard to the Edinburgh train a week ago, and brought him back from it only this morning.', out('killer', ['ballard'])),
     ],
     pawnbroker: [
-      clue('w1', 'fact', 'Miss Pierpoint pawned her jewels here years ago and lived on an annuity. "The rest of her estate" is a few chairs and a poodle.', out('motive', ['estate'])),
+      clue('w1', 'fact', 'Miss Pierpoint pawned her jewels here years ago and lived on an annuity. “The rest of her estate” is a few chairs and a poodle.', out('motive', ['estate'])),
     ],
     park: [
       clue('k1', 'testimony', 'The bitter one was always Miss Pierpoint. Ramsey laughed off her jokes for twenty years. Why kill over a joke now?', out('motive', ['revenge'])),
@@ -77,7 +77,7 @@ export const spinstersWill: Case = {
     ],
   },
   explanation: [
-    'Ward Ramsey learned that a rich diamond field had been found next to the "worthless" gold mine Miss Pierpoint meant to leave him. The joke had suddenly become a fortune.',
+    'Ward Ramsey learned that a rich diamond field had been found next to the “worthless” gold mine Miss Pierpoint meant to leave him. The joke had suddenly become a fortune.',
     'He made up sleeping tablets to look like aspirin and swapped them into the packet on her nightstand. The short-sighted old lady took her usual dose and never woke up.',
   ],
 };
