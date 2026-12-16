@@ -9,14 +9,14 @@ export const doctorsLastLament: Case = {
   intro: [
     'From the journal of Dr Watson: As a physician I am always saddened when a colleague dies, the more so by his own hand. Such was the story of Dr Vincent Van Nogh, a veteran of the South African campaign. I read his suicide note aloud from the Times:',
     '“Dear Constable: I am frightfully weary of life in general. I fear I’ve been a bloody bore. It is a relief at long last to say adieu. Vincent.” The paper reported that he had poisoned himself with cyanide, which was found in his mouth.',
-    'His pallbearers were named as Thomas Remova, Waldo Barrett, General Vernon Arnoux and Reginald Burnham. To my astonishment Holmes declared that Van Nogh had plainly been murdered, and that the best way to honour him was to bring his killer to justice.',
+    'His pallbearers were named as Thomas Renova, Waldo Barrett, General Vernon Arnoux and Reginald Burnham. To my astonishment Holmes declared that Van Nogh had plainly been murdered, and that the best way to honour him was to bring his killer to justice.',
     '“Come, Watson, get your coat. We must find the killer, the weapon and the motive.”',
   ],
   questions: [
     {
       id: 'killer',
       prompt: 'Who killed Dr Van Nogh?',
-      options: [opt('arnoux', 'General Vernon Arnoux'), opt('remova', 'Thomas Remova'), opt('barrett', 'Waldo Barrett'), opt('burnham', 'Reginald Burnham')],
+      options: [opt('arnoux', 'General Vernon Arnoux'), opt('renova', 'Thomas Renova'), opt('barrett', 'Waldo Barrett'), opt('burnham', 'Reginald Burnham')],
       answer: 'arnoux',
     },
     {
@@ -43,7 +43,7 @@ export const doctorsLastLament: Case = {
       clue('l1', 'fact', 'Van Nogh’s rooms have no gas fitting at all. He read by an oil lamp.', out('weapon', ['gas'])),
     ],
     hotel: [
-      clue('h1', 'testimony', 'Thomas Remova stayed here that night on his way back from Manchester. The night porter brought him cocoa at midnight.', out('killer', ['remova'])),
+      clue('h1', 'testimony', 'Thomas Renova stayed here that night on his way back from Manchester. The night porter brought him cocoa at midnight.', out('killer', ['renova'])),
     ],
     bank: [
       clue('b1', 'testimony', 'Waldo Barrett worked late on our ledgers until two in the morning. The watchman let him out.', out('killer', ['barrett'])),

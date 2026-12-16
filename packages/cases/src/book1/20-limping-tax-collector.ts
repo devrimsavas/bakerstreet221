@@ -9,14 +9,14 @@ export const limpingTaxCollector: Case = {
   intro: [
     'Vera Alexander has hired Holmes to look into the apparent suicide of her husband Clarence, a tax collector. He was found on a grassy slope in the Park, a typewritten suicide note in one hand and an apothecary’s bottle marked “Poison” in the other.',
     'William Kenney, a commodities speculator, saw him die. He was jogging past a bench where Clarence sat, when Clarence jumped up gasping for air. “He went purple. He staggered a few feet, limping on his left leg, and fell.”',
-    'Vera is certain he was murdered: “He was perfectly well in body and mind, Mr Holmes.” Clarence had been resting in the Park after a round of audits: the banker Stephen Guess, the locksmith Eric Want, the museum superintendent Matthew Lerner, and the pawnbroker Phillip Pupil.',
+    'Vera is certain he was murdered: “He was perfectly well in body and mind, Mr Holmes.” Clarence had been resting in the Park after a round of audits: the banker Stephen Guess, the locksmith Eric Wang, the museum superintendent Matthew Lerner, and the pawnbroker Phillip Pupil.',
     'Holmes must find the killer, the motive and how the crime was done.',
   ],
   questions: [
     {
       id: 'killer',
       prompt: 'Who killed Clarence Alexander?',
-      options: [opt('pupil', 'Phillip Pupil'), opt('guess', 'Stephen Guess'), opt('want', 'Eric Want'), opt('lerner', 'Matthew Lerner')],
+      options: [opt('pupil', 'Phillip Pupil'), opt('guess', 'Stephen Guess'), opt('wang', 'Eric Wang'), opt('lerner', 'Matthew Lerner')],
       answer: 'pupil',
     },
     {
@@ -43,7 +43,7 @@ export const limpingTaxCollector: Case = {
       clue('b1', 'testimony', 'Mr Guess sat with our auditors in the strong room all afternoon. He never left the building.', out('killer', ['guess'])),
     ],
     locksmith: [
-      clue('l1', 'testimony', 'Eric Want was fitting new locks at Scotland Yard from noon until six. Thirty constables walked past him.', out('killer', ['want'])),
+      clue('l1', 'testimony', 'Eric Wang was fitting new locks at Scotland Yard from noon until six. Thirty constables walked past him.', out('killer', ['wang'])),
     ],
     museum: [
       clue('m1', 'testimony', 'Mr Lerner led a school party through the Egyptian rooms at that hour. Forty children can tell you so.', out('killer', ['lerner'])),
