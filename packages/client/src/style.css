@@ -87,7 +87,7 @@ button.small { font-size: 17px; padding: 2px 8px; }
 }
 .pass-box h2 { color: var(--gold); font-weight: normal; font-size: 34px; margin: 10px 0 4px; }
 
-.setup { background-size: cover; background-position: center; }
+.setup { background-color: #000; background-size: contain; background-repeat: no-repeat; background-position: center; }
 .setup-box h1 { margin: 0; font-weight: normal; font-size: clamp(34px, 7vh, 56px); color: var(--gold); }
 .chars { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 14px 0; }
 .char {
