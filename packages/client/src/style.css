@@ -17,7 +17,9 @@ html, body {
   overflow: hidden;
 }
 
-#world { position: fixed; inset: 0; width: 100%; height: 100%; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%;
+  /* Brighter, crisper daylight grade (canvas has no children, so no layout side effects). */
+  filter: brightness(1.28) contrast(1.2) saturate(1.1); }
 
 button {
   font-family: var(--caps);

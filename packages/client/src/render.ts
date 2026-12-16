@@ -25,6 +25,23 @@ export const CH = 56;
 export const SHEAR = 40;
 /** Extra logical cells drawn around the playable map (woods). */
 export const MARGIN = 4;
+/** What surrounds the playable map: the rest of London, or the old woods. */
+const OUTSKIRTS: 'city' | 'woods' = 'city';
+
+/** Blocks of the street grid continued beyond the map, for the city outskirts. */
+function outskirtBlocks(): { x0: number; y0: number; seed: number }[] {
+  const out: { x0: number; y0: number; seed: number }[] = [];
+  for (let r = -3; r <= 7; r++)
+    for (let c = -3; c <= 6; c++) {
+      const inside = r >= 0 && r < BLOCKS.length && c >= 0 && c < BLOCKS[0]!.length;
+      if (inside) continue;
+      const y0 = r * ROW_STEP + 1;
+      // Only blocks whose whole frontage sits inside the drawn world.
+      if (y0 < -MARGIN || y0 + BLOCK_H > MAP_H + MARGIN - 0.3) continue;
+      out.push({ x0: c * COL_STEP + 1, y0: r * ROW_STEP + 1, seed: 1000 + (r + 3) * 20 + c + 4 });
+    }
+  return out;
+}
 
 const OX = MARGIN * CW + (MAP_H + MARGIN) * SHEAR;
 const OY = MARGIN * CH;
@@ -96,6 +113,8 @@ export const INITIALS: Record<CharacterId, string> = { holmes: 'SH', watson: 'JW
 interface Placed {
   kind: 'building' | 'decor';
   id?: DecorId;
+  /** Outskirts: drawn darker and duller so the playable streets stand out. */
+  dim?: boolean;
   img: HTMLImageElement;
   /** Bottom-centre anchor in logical units. */
   u: number;
@@ -119,7 +138,7 @@ const BRIDGE_U = 4 * COL_STEP;
 
 class SceneBuilder {
   items: Placed[] = [];
-  constructor(private a: Assets) {}
+  constructor(readonly a: Assets) {}
 
   decor(id: DecorId, u: number, v: number, opts: { h?: number; flip?: boolean } = {}) {
     const img = this.a.decor[id];
@@ -129,14 +148,14 @@ class SceneBuilder {
   }
 
   /** Places a building with its facade centred on logical u; returns its u-extent. */
-  building(id: BuildingImage, uCentre: number, v: number, location?: LocationId): [number, number] {
+  building(id: BuildingImage, uCentre: number, v: number, location?: LocationId, dim = false): [number, number] {
     const img = this.a.buildings[id];
     const w = img.width * BUILDING_SCALE;
     const h = img.height * BUILDING_SCALE;
     // About 80% of the sprite is the facade; the rest is the receding side wall.
     const facade = (w * 0.8) / CW;
     const u0 = uCentre - facade / 2;
-    this.items.push({ kind: 'building', img, u: u0 + w / CW / 2, v, w, h, location });
+    this.items.push({ kind: 'building', img, u: u0 + w / CW / 2, v, w, h, location, dim });
     return [u0, u0 + w / CW];
   }
 
@@ -263,6 +282,27 @@ function buildScene(a: Assets): Placed[] {
   s.decor('barge', BRIDGE_U + 3.4, RIVER_V0 + 0.85, { h: 96 });
   s.decor('rowboat', BRIDGE_U + 6.0, RIVER_V0 + 0.7, { flip: true });
 
+  if (OUTSKIRTS === 'city') {
+    // The rest of London: terraces along every block front, a few lamps and street trees.
+    const fillers: BuildingImage[] = ['filler_stucco', 'filler_shuttered', 'filler_terrace'];
+    for (const b of outskirtBlocks()) {
+      const front = b.y0 + BLOCK_H - 0.22;
+      let u = b.x0 + 0.1;
+      let k = 0;
+      while (true) {
+        const f = fillers[Math.floor(rand(b.seed, k, 31) * fillers.length)]!;
+        const fw = ((s.a.buildings[f].width * BUILDING_SCALE) / CW) * 0.8;
+        if (u + fw > b.x0 + BLOCK_W + 0.1) break;
+        s.building(f, u + fw / 2, front, undefined, true);
+        u += fw + 0.05;
+        k++;
+      }
+      if (rand(b.seed, 33) > 0.5) s.decor('lamp', b.x0 + 0.15, front + 0.18);
+      if (rand(b.seed, 34) > 0.65) s.decor('tree_young', b.x0 + BLOCK_W - 0.3, front + 0.2);
+    }
+    return s.items;
+  }
+
   // Woods around the map, filling the whole visible world.
   let n = 0;
   for (let v = -MARGIN + 0.4; v < MAP_H + MARGIN + 0.4; v += 0.85) {
@@ -291,7 +331,23 @@ function buildScene(a: Assets): Placed[] {
 
 // ------------------------------------------------------------------ ground (cached)
 
-function pattern(ctx: CanvasRenderingContext2D, img: HTMLImageElement, cells: number): CanvasPattern {
+/** Muted copy of a texture, so lawns stay calm under the bright grade. */
+const muted = new Map<HTMLImageElement, HTMLCanvasElement>();
+function mute(img: HTMLImageElement): HTMLCanvasElement {
+  let c = muted.get(img);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext('2d')!;
+    g.filter = 'saturate(0.55) brightness(0.9)';
+    g.drawImage(img, 0, 0);
+    muted.set(img, c);
+  }
+  return c;
+}
+
+function pattern(ctx: CanvasRenderingContext2D, img: HTMLImageElement | HTMLCanvasElement, cells: number): CanvasPattern {
   const p = ctx.createPattern(img, 'repeat')!;
   const k = cells / img.width;
   p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0]));
@@ -304,13 +360,27 @@ function buildGround(a: Assets): HTMLCanvasElement {
   cv.height = Math.ceil(WORLD_H);
   const g = cv.getContext('2d')!;
   toLogical(g);
-  const tex = (t: TextureId, cells: number) => pattern(g, a.textures[t], cells);
+  const tex = (t: TextureId, cells: number) =>
+    pattern(g, t === 'grass' ? mute(a.textures[t]) : a.textures[t], cells);
 
+  if (OUTSKIRTS === 'city') {
+    // Streets and pavements of the surrounding city, darker than the playable map.
+    g.fillStyle = tex('cobble', 2.6);
+    g.fillRect(-60, -MARGIN - 20, MAP_W + 120, MAP_H + 2 * MARGIN + 40);
+    for (const b of outskirtBlocks()) {
+      g.fillStyle = tex('slabs', 2.2);
+      g.fillRect(b.x0, b.y0, BLOCK_W, BLOCK_H);
+      g.fillStyle = tex(rand(b.seed, 35) > 0.5 ? 'dirt' : 'slabs', 1.8);
+      g.fillRect(b.x0 + 0.3, b.y0 + 0.24, BLOCK_W - 0.6, BLOCK_H - 0.9);
+    }
+    g.fillStyle = 'rgba(18,14,10,0.42)';
+    g.fillRect(-60, -MARGIN - 20, MAP_W + 120, MAP_H + 2 * MARGIN + 40);
+  } else {
   // Lawn outside the city, darkened so the streets read first.
   g.fillStyle = tex('grass', 3.2);
-  g.fillRect(-60, -MARGIN - 2, MAP_W + 120, MAP_H + 2 * MARGIN + 4);
+  g.fillRect(-60, -MARGIN - 20, MAP_W + 120, MAP_H + 2 * MARGIN + 40);
   g.fillStyle = 'rgba(30,22,10,0.38)';
-  g.fillRect(-60, -MARGIN - 2, MAP_W + 120, MAP_H + 2 * MARGIN + 4);
+  g.fillRect(-60, -MARGIN - 20, MAP_W + 120, MAP_H + 2 * MARGIN + 40);
   // Scattered dirt and wildflower patches in the woods.
   for (let i = 0; i < 160; i++) {
     const u = -MARGIN + rand(i, 41) * (MAP_W + 2 * MARGIN);
@@ -320,6 +390,7 @@ function buildGround(a: Assets): HTMLCanvasElement {
     g.beginPath();
     g.ellipse(u, v, 0.4 + rand(i, 44) * 0.6, 0.25 + rand(i, 45) * 0.3, 0, 0, Math.PI * 2);
     g.fill();
+  }
   }
   g.fillStyle = tex('cobble', 2.6);
   g.fillRect(0, 0, MAP_W, MAP_H);
@@ -477,7 +548,7 @@ export class Renderer {
   draw(ctx: CanvasRenderingContext2D, state: GameState, figures: Figure[], view: View) {
     const { canvas } = ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#121a0c';
+    ctx.fillStyle = '#17120d';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(view.zoom, 0, 0, view.zoom, -view.camX * view.zoom, -view.camY * view.zoom);
     ctx.imageSmoothingEnabled = true;
@@ -688,15 +759,12 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.save();
     ctx.globalCompositeOperation = 'soft-light';
-    ctx.fillStyle = 'rgba(255,170,90,0.35)';
-    ctx.fillRect(0, 0, w, h);
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = 'rgba(200,190,215,0.22)';
+    ctx.fillStyle = 'rgba(255,175,100,0.22)';
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'source-over';
     const v = ctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.35, w / 2, h * 0.45, Math.max(w, h) * 0.75);
     v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(1, 'rgba(10,6,2,0.55)');
+    v.addColorStop(1, 'rgba(10,6,2,0.42)');
     ctx.fillStyle = v;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
@@ -832,6 +900,7 @@ export class Renderer {
       if (hides) alpha = 0.5;
     }
     ctx.globalAlpha = alpha;
+    if (p.dim) ctx.filter = 'brightness(0.62) saturate(0.55)';
     if (p.flip) {
       ctx.save();
       ctx.translate(x + p.w, y);
@@ -841,6 +910,7 @@ export class Renderer {
     } else {
       ctx.drawImage(p.img, x, y, p.w, p.h);
     }
+    ctx.filter = 'none';
     ctx.globalAlpha = 1;
     if (p.location && state.locks[p.location] !== undefined) {
       const owner = state.players[state.locks[p.location]!]!;
