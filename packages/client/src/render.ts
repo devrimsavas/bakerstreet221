@@ -568,6 +568,34 @@ export class Renderer {
   }
 
   private fogTex: HTMLCanvasElement | null = null;
+  private cloudTex: HTMLCanvasElement | null = null;
+
+  /** A few separate, denser clouds on a large transparent sheet. */
+  private makeClouds(): HTMLCanvasElement {
+    const S = 1024;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d')!;
+    for (let k = 0; k < 4; k++) {
+      const cx = (0.15 + 0.7 * rand(k, 21)) * S;
+      const cy = (0.15 + 0.7 * rand(k, 22)) * S;
+      // Each cloud is a cluster of overlapping puffs.
+      for (let i = 0; i < 14; i++) {
+        const x = cx + (rand(k, i, 23) - 0.5) * 260;
+        const y = cy + (rand(k, i, 24) - 0.5) * 110;
+        const r = 50 + rand(k, i, 25) * 90;
+        for (const dx of [-S, 0, S])
+          for (const dy of [-S, 0, S]) {
+            const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+            gr.addColorStop(0, 'rgba(225,225,218,0.22)');
+            gr.addColorStop(1, 'rgba(225,225,218,0)');
+            g.fillStyle = gr;
+            g.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
+          }
+      }
+    }
+    return c;
+  }
 
   /** A soft, tileable cloud texture, made once. */
   private makeFog(): HTMLCanvasElement {
@@ -611,6 +639,13 @@ export class Renderer {
     };
     layer(1.6, 0.018, 1, 0.5);
     layer(2.6, 0.03, 0.85, 0.85);
+    // Here and there a thicker cloud drifts across.
+    this.cloudTex ??= this.makeClouds();
+    const cs = 1024 * 2.4;
+    const cx = -((view.time * 0.045 + view.camX * view.zoom) % cs) - cs;
+    const cy = -((view.camY * view.zoom) % cs) - cs;
+    ctx.globalAlpha = 1;
+    for (let x = cx; x < w; x += cs) for (let y = cy; y < h; y += cs) ctx.drawImage(this.cloudTex, x, y, cs, cs);
     ctx.globalAlpha = 1;
     // Fog thickens with distance at the top of the view.
     const g = ctx.createLinearGradient(0, 0, 0, h);
@@ -628,12 +663,12 @@ export class Renderer {
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'multiply';
-    ctx.fillStyle = 'rgb(175,185,205)';
+    ctx.fillStyle = 'rgb(195,202,218)';
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'source-over';
-    const n = Math.round((w * h) / 5500);
+    const n = Math.round((w * h) / 16000);
     const len = h * 0.035;
-    ctx.strokeStyle = 'rgba(205,215,235,0.45)';
+    ctx.strokeStyle = 'rgba(205,215,235,0.32)';
     ctx.lineWidth = Math.max(1, w / 1600);
     ctx.beginPath();
     for (let i = 0; i < n; i++) {
