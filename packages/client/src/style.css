@@ -126,3 +126,50 @@ button.ghost { background: transparent; color: var(--gold); border-color: var(--
 .char img { width: min(160px, 100%); height: auto; aspect-ratio: 150 / 96; object-fit: cover; }
 .char.on { opacity: 1; border-color: var(--gold); background: #3a2410; }
 .start { font-size: 28px; padding: 6px 40px; }
+
+/* ---------- dice ---------- */
+.die-face {
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+  padding: 7px; gap: 3px;
+  background: linear-gradient(145deg, #fbf4e2, #d8cbae);
+  border: 2px solid #5a3a12; border-radius: 16%;
+  box-shadow: 0 4px 0 #2a1806, inset 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+.die-face span { border-radius: 50%; }
+.die-face .pip { background: radial-gradient(circle at 35% 35%, #5a2a1a, #1a0a06); }
+.die-face.hud { width: 64px; height: 64px; }
+.die-face.hud.blank { opacity: 0.35; }
+.die-face.big { width: 150px; height: 150px; padding: 18px; gap: 8px; transition: transform 60ms; }
+.dice-stage {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 30; pointer-events: none;
+  filter: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.55));
+}
+.dice-stage.landed .die-face { box-shadow: 0 4px 0 #2a1806, 0 0 0 5px rgba(217, 180, 102, 0.8); }
+.dice-stage.leave { opacity: 0; transition: opacity 0.25s; }
+
+/* ---------- whose turn ---------- */
+.turn-banner {
+  position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 25; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 18px 34px 16px;
+  background: linear-gradient(180deg, rgba(46, 29, 16, 0.96), rgba(20, 12, 6, 0.96));
+  border: 3px solid var(--gold-dark); outline: 1px solid var(--gold); outline-offset: -9px;
+  animation: banner-in 0.35s ease-out;
+}
+.turn-banner .portrait { width: 300px; height: 196px; }
+.turn-banner .tb-name { font-family: var(--caps); font-size: 40px; color: var(--gold); }
+.turn-banner .tb-sub { font-style: italic; font-size: 24px; }
+.turn-banner.leave { opacity: 0; transition: opacity 0.3s; }
+@keyframes banner-in { from { opacity: 0; transform: translate(-50%, -42%); } }
+
+/* ---------- 2D street map ---------- */
+.map-box {
+  width: min(1250px, 96vw); max-height: 96vh; overflow-y: auto; text-align: center;
+  padding: 16px 26px 20px;
+  background: linear-gradient(180deg, rgba(46, 29, 16, 0.98), rgba(20, 12, 6, 0.98));
+  border: 3px solid var(--gold-dark); outline: 1px solid var(--gold); outline-offset: -9px;
+}
+.map-box h2 { margin: 2px 0 10px; font-family: var(--caps); font-weight: normal; color: var(--gold); font-size: 38px; }
+.map-canvas { display: block; width: 100%; border: 3px solid #3a2a18; box-shadow: 0 0 0 1px var(--gold-dark); }
+.map-box .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 34px; margin-top: 12px; font-family: var(--caps); font-size: 22px; }
+.map-box .hint { font-style: italic; font-size: 22px; margin: 8px 0 12px; }

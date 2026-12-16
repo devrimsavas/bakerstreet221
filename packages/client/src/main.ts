@@ -18,6 +18,8 @@ import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Asset
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
 import '@fontsource/im-fell-english-sc/400.css';
+import { rollDieAnimation, dieFace } from './dice';
+import { drawStreetMap } from './streetmap';
 import { INITIALS, project, Renderer, WORLD_H, WORLD_W, type Figure, type View } from './render';
 
 const NAMES: Record<CharacterId, string> = {
@@ -234,6 +236,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         syncFigures();
         renderHud();
         if (humanCount() > 1 && state!.players[e.next]!.controller === 'human') await passCard(e.next);
+        else await turnBanner(e.next);
         break;
     }
   }
@@ -330,6 +333,20 @@ function passCard(next: number): Promise<void> {
   });
 }
 
+/** Large portrait card announcing whose move it is. */
+async function turnBanner(player: number) {
+  const p = state!.players[player]!;
+  const b = el('div', 'turn-banner');
+  const img = el('img', 'portrait');
+  img.src = portraitUrl(p.character);
+  b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', 'it is your move'));
+  ui.appendChild(b);
+  await sleep(1300);
+  b.classList.add('leave');
+  await sleep(300);
+  b.remove();
+}
+
 let flashTimer = 0;
 function flash(msg: string) {
   let f = document.getElementById('flash');
@@ -345,11 +362,7 @@ function flash(msg: string) {
 }
 
 async function animateRoll(value: number) {
-  for (let i = 0; i < 8; i++) {
-    lastRoll = 1 + Math.floor(Math.random() * 6);
-    renderHud();
-    await sleep(45);
-  }
+  await rollDieAnimation(ui, value);
   lastRoll = value;
 }
 
@@ -375,7 +388,7 @@ function renderHud() {
         : '';
   who.append(el('div', 'status', status));
 
-  const die = el('div', 'die', lastRoll !== null && ph.kind !== 'roll' ? String(lastRoll) : '–');
+  const die = lastRoll !== null && ph.kind !== 'roll' ? dieFace(lastRoll, 'die-face hud') : el('div', 'die-face hud blank');
 
   const items = el('div', 'items');
   const item = (label: string, on: boolean) => {
@@ -406,8 +419,35 @@ function renderHud() {
   ui.append(hud);
 }
 
+let mapTimer = 0;
 function toggleOverview() {
-  overview = !overview;
+  const open = document.querySelector('.overlay.streetmap');
+  if (open) {
+    open.remove();
+    clearInterval(mapTimer);
+    overview = false;
+    renderHud();
+    return;
+  }
+  if (!state || document.querySelector('.overlay')) return;
+  overview = true;
+  const o = overlay('streetmap');
+  const box = el('div', 'map-box');
+  box.appendChild(el('h2', '', 'Map of London'));
+  const cv = el('canvas', 'map-canvas');
+  box.appendChild(cv);
+  const legend = el('div', 'legend');
+  for (const p of state.players) legend.appendChild(el('span', '', `${INITIALS[p.character]} = ${NAMES[p.character]}`));
+  box.appendChild(legend);
+  box.appendChild(el('p', 'hint', `You are the flashing square, ${current().name}.`));
+  const close = el('button', '', 'Close  [M]');
+  close.onclick = toggleOverview;
+  box.appendChild(close);
+  o.appendChild(box);
+  o.onclick = (ev) => { if (ev.target === o) toggleOverview(); };
+  const paint = () => drawStreetMap(cv, state!, performance.now());
+  requestAnimationFrame(paint);
+  mapTimer = window.setInterval(paint, 200);
   renderHud();
 }
 
@@ -458,6 +498,10 @@ function showSetup() {
 const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 document.addEventListener('keydown', (ev) => {
+  if (state && (ev.key === 'm' || ev.key === 'M') && !busy && (document.querySelector('.overlay.streetmap') || !document.querySelector('.overlay'))) {
+    toggleOverview();
+    return;
+  }
   if (!state || busy || document.querySelector('.overlay')) return;
   const dir = KEY_DIR[ev.key];
   if (dir) {
@@ -470,8 +514,6 @@ document.addEventListener('keydown', (ev) => {
     void doAction({ type: 'endMove' });
   } else if (ev.key === 't' || ev.key === 'T') {
     void doAction({ type: 'enterTunnel' });
-  } else if (ev.key === 'm' || ev.key === 'M') {
-    toggleOverview();
   }
 });
 
@@ -493,7 +535,7 @@ function centerCamera(snap = false) {
   let tz: number;
   let tx: number;
   let ty: number;
-  if (overview) {
+  if (false) {
     tz = Math.min(canvas.width / WORLD_W, usableH / WORLD_H);
     tx = (WORLD_W - canvas.width / tz) / 2;
     ty = (WORLD_H - usableH / tz) / 2;

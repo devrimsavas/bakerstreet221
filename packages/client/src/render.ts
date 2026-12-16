@@ -45,7 +45,7 @@ function toLogical(ctx: CanvasRenderingContext2D) {
 
 export const SPRITE_W = 80;
 export const SPRITE_H = 128;
-const FIGURE_SCALE = 0.85;
+const FIGURE_SCALE = 0.56;
 const SPRITE_ROW: Record<Dir, number> = { down: 0, up: 1, left: 2, right: 3 };
 
 /** Common scale for every building, so doors and windows match in size. */
@@ -53,8 +53,8 @@ const BUILDING_SCALE = 0.6;
 
 /** Drawn height in world pixels for each decoration. */
 const DECOR_H: Record<DecorId, number> = {
-  tree_oak: 150, tree_willow: 175, tree_plane: 168, tree_young: 110,
-  bush_round: 50, hedge: 38, bush_wild: 56, bush_flower: 46,
+  tree_oak: 108, tree_willow: 122, tree_plane: 116, tree_young: 80,
+  bush_round: 38, hedge: 30, bush_wild: 42, bush_flower: 36,
   lamp: 100, lamp_double: 100, bench: 38, pillarbox: 46,
   fence_picket: 30, railing: 32, flowerbed: 26, tallgrass: 26,
   grave_1: 40, grave_2: 46, grave_flat: 28, grave_cross: 46,
@@ -409,7 +409,7 @@ export class Renderer {
       const k = `${Math.round(f.u)},${Math.round(f.v)}`;
       const n = stack.get(k) ?? 0;
       stack.set(k, n + 1);
-      const offset = [0, 24, -24, 48][n] ?? 0;
+      const offset = [0, 18, -18, 36][n] ?? 0;
       list.push({ key: f.v + 0.72 + (f.active ? 0.001 : 0), draw: () => this.drawFigure(ctx, f, view.time, offset) });
     }
     list.sort((p, q) => p.key - q.key).forEach((d) => d.draw());
@@ -546,24 +546,24 @@ export class Renderer {
 
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
-    ctx.ellipse(px, py - 2, 16, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py - 2, 12, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
     if (f.active) {
       ctx.strokeStyle = 'rgba(255,224,130,0.95)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(px, py - 2, 22, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, py - 2, 17, 6, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.drawImage(img, frame * SPRITE_W, SPRITE_ROW[f.dir] * SPRITE_H, SPRITE_W, SPRITE_H, px - w / 2, py - h, w, h);
 
     // Initials plate, so players never depend on colour alone.
-    ctx.font = '15px "IM Fell English SC", Georgia, serif';
+    ctx.font = '12px "IM Fell English SC", Georgia, serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = f.active ? '#e8c873' : 'rgba(24,18,12,0.85)';
-    ctx.fillRect(px - 15, py + 4, 30, 17);
+    ctx.fillRect(px - 12, py + 3, 24, 14);
     ctx.fillStyle = f.active ? '#1a120a' : '#eadcbc';
-    ctx.fillText(f.initials, px, py + 17);
+    ctx.fillText(f.initials, px, py + 14);
   }
 }
 
