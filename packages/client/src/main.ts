@@ -158,12 +158,17 @@ async function runAi() {
     while (aiTurn() && planner) {
       const ph = state!.phase.kind;
       await sleep((ph === 'move' ? 140 : ph === 'roll' ? 450 : 650) * AI_PACE[aiSpeed]);
+      // Hold the computer detectives while the player has a menu open (settings, map, notebook, help).
+      while (gamePaused()) await sleep(150);
+      if (!aiTurn() || !planner) break;
       await doAction(planner.next(state!, aiDifficulty));
     }
   } finally {
     aiRunning = false;
   }
 }
+/** True while a menu or paper screen covers the game. */
+const gamePaused = () => document.querySelector('.overlay.paper-screen, .overlay.streetmap') !== null;
 const log: string[] = [];
 const view: View = { camX: 0, camY: 0, zoom: 1, time: 0, reachable: new Set(), path: [] };
 
