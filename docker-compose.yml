@@ -1,0 +1,9 @@
+services:
+  bs221:
+    build: .
+    container_name: bs221
+    restart: unless-stopped
+    # Only reachable from the VPS itself; the Cloudflare tunnel publishes it as bs221.devrimdev.no.
+    ports:
+      - "127.0.0.1:3005:3005"
+    mem_limit: 192m
