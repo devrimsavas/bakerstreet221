@@ -347,3 +347,27 @@ body.fx-ega #world { image-rendering: pixelated; }
 .confirm-row { display: flex; gap: 14px; justify-content: center; margin-top: 10px; }
 .paper .start.ghost { color: #3a1f0a; border-color: #6a4a22; }
 .confirm-row .start { font-size: 21px; padding: 6px 18px; white-space: nowrap; }
+
+/* Online play: name, room code and the lobby table */
+.setup.online .setup-box { max-width: min(880px, 96vw); }
+.setup.online .setup-box > p { font-size: 19px; margin: 6px 0; }
+.online-row { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.online-row .label { font-family: var(--serif); color: #e8dcc0; font-size: 19px; }
+.online-input {
+  font-family: var(--serif); font-size: 22px; padding: 4px 10px; width: 240px;
+  background: #f3e6c4; color: #241606; border: 2px solid var(--gold-dark);
+}
+.online-input.code { width: 110px; text-transform: uppercase; letter-spacing: 0.25em; text-align: center; font-family: var(--caps); }
+.online-status { font-family: var(--serif); font-style: italic; color: #f0c070; font-size: 18px; min-height: 1.3em; margin: 8px 0; }
+.setup.online .start { margin: 6px 4px; }
+.room-code { font-family: var(--caps); font-size: 24px; color: #e8dcc0; margin: 6px 0 0; }
+.room-code b { font-size: 44px; color: var(--gold); letter-spacing: 0.2em; margin-left: 10px; }
+.setup.online .hint { font-family: var(--serif); font-style: italic; color: #c8b48a; font-size: 17px; margin: 2px 0 8px; }
+.setup.online .char.seat-ai { opacity: 0.75; cursor: pointer; }
+.setup.online .char:disabled { cursor: default; }
+.difficulty .case-name { font-family: var(--serif); color: var(--gold); font-size: 19px; }
+.difficulty .diff:disabled { opacity: 0.6; cursor: default; }
+.setup.online .chars { grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0; }
+.setup.online .char { font-size: 16px; padding: 6px 4px; }
+.setup.online .char img { width: min(120px, 100%); }
+.setup.online .setup-box h1 { font-size: clamp(30px, 5.5vh, 50px); }

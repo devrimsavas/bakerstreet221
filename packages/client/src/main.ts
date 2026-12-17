@@ -17,6 +17,8 @@ import {
   type LocationId,
 } from '@bakerstreet/engine';
 import { startTitleFx } from './titlefx';
+import { forgetSession, OnlineClient, rejoinSaved, savedSession, showOnlineMenu } from './online';
+import type { ServerMessage } from '@bakerstreet/server/src/protocol';
 import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Assets } from './assets';
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
@@ -51,6 +53,8 @@ let busy = false;
 let queued: Action | null = null;
 let lastRoll: number | null = null;
 let planner: AiPlanner | null = null;
+/** Set while playing online: the server runs the game and this client plays one seat. */
+let online: OnlineClient | null = null;
 let aiDifficulty: Difficulty = 'sergeant';
 try { aiDifficulty = (localStorage.getItem('bs221.ai') as Difficulty) || 'sergeant'; } catch { /* storage unavailable */ }
 let aiRunning = false;
@@ -87,7 +91,7 @@ interface SaveGame {
 }
 
 function saveGame() {
-  if (!state || !activeCase || tutorial) return;
+  if (!state || !activeCase || tutorial || online) return;
   try {
     if (state.phase.kind === 'over') {
       localStorage.removeItem(SAVE_KEY);
@@ -148,7 +152,13 @@ async function resumeGame(save: SaveGame) {
 }
 
 const isAi = (player: number) => state?.players[player]?.controller === 'ai';
-const aiTurn = () => !!state && state.phase.kind !== 'over' && isAi(state.current);
+const aiTurn = () => !online && !!state && state.phase.kind !== 'over' && isAi(state.current);
+/** Someone this screen does not play: a computer detective, or online, anyone but you. */
+const isOther = (player: number) => (online ? player !== online.seat : isAi(player));
+/** Whose notebook and code card this screen shows. */
+const viewer = () => (online ? online.seat : state!.current);
+/** True while this screen must wait for someone else's move. */
+const waiting = () => (online ? !!state && (state.phase.kind === 'over' || state.current !== online.seat) : aiTurn());
 
 /** Plays the computer detectives' turns, one action at a time, at a pace a person can follow. */
 async function runAi() {
@@ -284,6 +294,11 @@ function updateReachable() {
 
 async function doAction(action: Action) {
   if (!state || busy) return;
+  if (online) {
+    // Online the server decides; the reply comes back as an update.
+    if (!waiting()) online.send({ type: 'action', action });
+    return;
+  }
   let result;
   try {
     result = applyAction(state, action);
@@ -343,7 +358,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         addLog(`${name(e.player)} slipped into ${placeName(e.location)}!`);
         break;
       case 'usedKey':
-        if (isAi(e.player)) break;
+        if (isOther(e.player)) break;
         sceneLine(e.location === 'tunnel' ? 'You unlock the manhole with your key.' : 'You use your key to get in.');
         break;
       case 'tunnel':
@@ -352,7 +367,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         break;
       case 'cab':
         sfx.cab();
-        if (isAi(e.player)) {
+        if (isOther(e.player)) {
           addLog(`${name(e.player)} took a cab to ${placeName(e.to)}.`);
           break;
         }
@@ -362,7 +377,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         break;
       case 'entered':
         sfx.door();
-        if (isAi(e.player)) {
+        if (isOther(e.player)) {
           addLog(`${name(e.player)} entered ${placeName(e.location)}.`);
           break;
         }
@@ -376,7 +391,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         const text = clueText(e.location, e.index);
         sfx.clue();
         notebooks[e.player]!.push({ location: e.location, text });
-        if (isAi(e.player)) {
+        if (isOther(e.player)) {
           addLog(`${name(e.player)} found a clue at ${placeName(e.location)}.`);
           break;
         }
@@ -396,13 +411,13 @@ async function playEvents(events: GameEvent[], prev: GameState) {
       case 'solveFailed':
         sfx.failed();
         scene = null;
-        flash(isAi(e.player) ? `${name(e.player)} was wrong and lost the badge!` : 'Wrong! Lestrade takes back the badge.');
+        flash(isOther(e.player) ? `${name(e.player)} was wrong and lost the badge!` : 'Wrong! Lestrade takes back the badge.');
         addLog(`${name(e.player)} presented a wrong solution and lost the badge.`);
         await sleep(1200);
         break;
       case 'gotBadge':
         sfx.item();
-        if (isAi(e.player)) { addLog(`${name(e.player)} collected a badge.`); break; }
+        if (isOther(e.player)) { addLog(`${name(e.player)} collected a badge.`); break; }
         sceneLine('Lestrade hands you a detective badge.');
         break;
       case 'codeChanged': {
@@ -412,16 +427,16 @@ async function playEvents(events: GameEvent[], prev: GameState) {
       }
       case 'gotKey':
         sfx.item();
-        if (isAi(e.player)) { addLog(`${name(e.player)} had a key cut.`); break; }
+        if (isOther(e.player)) { addLog(`${name(e.player)} had a key cut.`); break; }
         sceneLine('The locksmith cuts you a new key.');
         break;
       case 'locked':
         sfx.lock();
-        if (isAi(e.player)) { addLog(`${name(e.player)} locked ${placeName(e.location)}!`); flash(`${name(e.player)} locked ${placeName(e.location)}`); break; }
+        if (isOther(e.player)) { addLog(`${name(e.player)} locked ${placeName(e.location)}!`); flash(`${name(e.player)} locked ${placeName(e.location)}`); break; }
         sceneLine(`You lock ${placeName(e.location)} with your badge.`);
         break;
       case 'readyToSolve':
-        if (isAi(e.player)) { addLog(`${name(e.player)} is presenting a solution...`); break; }
+        if (isOther(e.player)) { addLog(`${name(e.player)} is presenting a solution...`); break; }
         sceneLine('You hold a Scotland Yard badge. Will you present your solution? A wrong answer costs the badge.');
         break;
       case 'turnEnded':
@@ -430,7 +445,7 @@ async function playEvents(events: GameEvent[], prev: GameState) {
         snapFigures();
         syncFigures();
         renderHud();
-        if (humanCount() > 1 && state!.players[e.next]!.controller === 'human') await passCard(e.next);
+        if (!online && humanCount() > 1 && state!.players[e.next]!.controller === 'human') await passCard(e.next);
         else await turnBanner(e.next);
         break;
     }
@@ -535,7 +550,8 @@ async function turnBanner(player: number) {
   const b = el('div', 'turn-banner');
   const img = el('img', 'portrait');
   img.src = portraitUrl(p.character);
-  b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', p.controller === 'ai' ? 'is on the case' : 'it is your move'));
+  const yours = online ? player === online.seat : p.controller !== 'ai';
+  b.append(img, el('div', 'tb-name', p.name), el('div', 'tb-sub', yours ? 'it is your move' : 'is on the case'));
   ui.appendChild(b);
   if (p.controller === 'ai' && aiSpeed === 'instant') { b.remove(); return; }
   await sleep(p.controller === 'ai' ? (aiSpeed === 'fast' ? 300 : 650) : 1300);
@@ -766,20 +782,21 @@ function renderHud() {
     b.onclick = () => void doAction(a);
     buttons.appendChild(b);
   };
-  if (aiTurn()) buttons.appendChild(el('div', 'thinking', `${p.name} is thinking\u2026`));
+  if (waiting()) buttons.appendChild(el('div', 'thinking', online ? `${p.name} is playing\u2026` : `${p.name} is thinking\u2026`));
   else if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
-  if (!aiTurn() && legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
-  if (!aiTurn() && legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
+  if (!waiting() && legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
+  if (!waiting() && legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });
   const settings = el('button', 'ghost', 'Settings  [O]');
   settings.onclick = toggleSettings;
   const map = el('button', 'ghost', overview ? 'Close map  [M]' : 'Map  [M]');
   map.onclick = toggleOverview;
   const nb = el('button', 'ghost', 'Notebook  [N]');
   nb.onclick = toggleNotebook;
-  if (!aiTurn()) buttons.appendChild(nb);
+  if (online || !waiting()) buttons.appendChild(nb);
   buttons.appendChild(map);
-  if (p.code && !aiTurn()) {
-    const cc = el('button', 'ghost', `Code ${p.code.group}${p.code.number}  [K]`);
+  const me = state.players[viewer()]!;
+  if (me.code && (online || !waiting())) {
+    const cc = el('button', 'ghost', `Code ${me.code.group}${me.code.number}  [K]`);
     cc.onclick = toggleCodeCard;
     buttons.appendChild(cc);
   }
@@ -923,8 +940,10 @@ function showVerdict(player: number): Promise<void> {
     box.append(img, el('p', 'sub', 'Case closed'), el('h1', '', `${p.name} solves the case!`));
     for (const para of c.explanation) box.appendChild(el('p', 'story', para));
     const rank = rating(p.cluesTaken, caseMin);
-    if (p.controller === 'human' && !tutorial) recordSolved(c.id, rank);
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    const mine = online ? player === online.seat : p.controller === 'human';
+    if (mine && !tutorial) recordSolved(c.id, rank);
+    if (!online) try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    else forgetSession();
     box.appendChild(el('p', 'rating', `Clues used: ${p.cluesTaken} (the fewest possible is ${caseMin}). Rank: ${rank}.`));
     const again = el('button', 'start', 'New game');
     again.onclick = () => location.reload();
@@ -937,17 +956,18 @@ function toggleNotebook() {
   const open = document.querySelector('.overlay.notebook');
   if (open) { open.remove(); return; }
   if (!state || !activeCase || document.querySelector('.overlay') || aiTurn()) return;
+  const who = state.players[viewer()]!;
   if (tutorial) {
     notebookSeen = true;
     renderCoach();
   }
   const o = overlay('paper-screen notebook');
   const box = el('div', 'paper wide');
-  box.append(el('p', 'sub', `${current().name}\u2019s notebook`), el('h1', '', activeCase.title));
+  box.append(el('p', 'sub', `${who.name}\u2019s notebook`), el('h1', '', activeCase.title));
   if (activeCase.cipher) box.appendChild(el('p', 'cipher', activeCase.cipher));
   box.appendChild(el('h3', 'question', 'Solution checklist'));
   box.appendChild(el('p', 'hint', 'Click an answer to cross it off once your clues rule it out.'));
-  const mineCl = (checklists[state.current] ??= {});
+  const mineCl = (checklists[viewer()] ??= {});
   for (const q of activeCase.questions) {
     const row = el('div', 'check-row');
     row.appendChild(el('div', 'check-q', q.prompt));
@@ -969,9 +989,9 @@ function toggleNotebook() {
     box.appendChild(row);
   }
   box.appendChild(el('h3', 'question', 'Clues'));
-  const mine = notebooks[state.current] ?? [];
+  const mine = notebooks[viewer()] ?? [];
   if (!mine.length) box.appendChild(el('p', 'hint', 'No clues yet.'));
-  const myCode = current().code;
+  const myCode = who.code;
   if (myCode && mine.length) box.appendChild(el('p', 'hint', 'Your clues are kept in code. Click one to read it in plain words.'));
   for (const n of mine) {
     const p = el('p', 'note');
@@ -1002,11 +1022,11 @@ function toggleCodeCard() {
   const open = document.querySelector('.overlay.codecard');
   if (open) { open.remove(); return; }
   if (!state || aiTurn()) return;
-  const code = current().code;
+  const code = state.players[viewer()]!.code;
   if (!code) return;
   const o = overlay('paper-screen codecard');
   const box = el('div', 'paper wide');
-  box.append(el('p', 'sub', `${current().name}\u2019s code card`), el('h1', '', `Code ${code.group}${code.number}`));
+  box.append(el('p', 'sub', `${state.players[viewer()]!.name}\u2019s code card`), el('h1', '', `Code ${code.group}${code.number}`));
   box.appendChild(el('p', 'hint', 'Find each coded letter on the top line; the letter beneath it is the real one.'));
   const grid = el('div', 'code-grid');
   const col = CODES[code.group][code.number - 1]!;
@@ -1121,7 +1141,36 @@ function showTitle() {
     o.remove();
     void startTutorial();
   };
-  menu.append(start, tut, how, about);
+  const onl = el('button', 'start ghost', 'Play online');
+  onl.onclick = () => {
+    document.removeEventListener('keydown', onKey);
+    unlockAudio();
+    sfx.click();
+    o.remove();
+    openOnline();
+  };
+  if (savedSession()) {
+    const back = el('button', 'start', 'Return to online game');
+    back.onclick = () => {
+      document.removeEventListener('keydown', onKey);
+      unlockAudio();
+      sfx.click();
+      back.disabled = true;
+      rejoinSaved()
+        .then(({ client, first }) => {
+          o.remove();
+          void startOnline(client, first, true);
+        })
+        .catch((e: Error) => {
+          back.remove();
+          notice(e.message);
+          document.addEventListener('keydown', onKey);
+        });
+    };
+    menu.append(back);
+    start.classList.add('ghost');
+  }
+  menu.append(start, onl, tut, how, about);
   o.appendChild(menu);
   const go = () => {
     document.removeEventListener('keydown', onKey);
@@ -1374,6 +1423,104 @@ function showSetup() {
   o.appendChild(box);
 }
 
+
+// ---------------------------------------------------------------- online play
+
+function openOnline() {
+  showOnlineMenu({
+    background: TITLE_URL,
+    names: NAMES,
+    portraitUrl,
+    caseTitle: (id) => {
+      const c = CASES.find((x) => x.id === id);
+      return c ? `${BOOK_NAMES[c.book] ?? ''} ${c.number}: ${c.title}` : id;
+    },
+    chooseCase: () => chooseCase().then((c) => c.id),
+    onStart: (client, first) => void startOnline(client, first),
+    back: showTitle,
+    click: () => sfx.click(),
+  });
+}
+
+/** Updates from the server are played one after another, like local moves. */
+let remoteChain: Promise<void> = Promise.resolve();
+
+async function startOnline(client: OnlineClient, first: Extract<ServerMessage, { type: 'started' }>, rejoined = false) {
+  online = client;
+  client.on((m) => {
+    if (m.type === 'update') remoteChain = remoteChain.then(() => applyRemote(m.state as GameState, m.events));
+    else if (m.type === 'started') remoteChain = remoteChain.then(() => resync(m));
+    else if (m.type === 'error') flash(m.message);
+    else if (m.type === 'room') noteDropouts(m.room.seats.map((x) => x.connected));
+  });
+  client.onConnectionChange = (up) => {
+    if (!up) notice('Connection lost. Reconnecting\u2026');
+  };
+  const c = CASES.find((x) => x.id === first.case.id)!;
+  activeCase = c;
+  caseMin = validateCase(c).minLocations;
+  planner = null;
+  setMood('game');
+  applyAtmosphere();
+  // Moves made while the intro is open wait in the chain behind it.
+  remoteChain = (async () => {
+    if (!rejoined) await showIntro(c);
+    await resync(first);
+  })();
+  await remoteChain;
+}
+
+/** Takes the server's view as the truth: at the start, and after reconnecting. */
+async function resync(m: Extract<ServerMessage, { type: 'started' }>) {
+  state = m.state as GameState;
+  notebooks = state.players.map(() => []);
+  notebooks[online!.seat] = m.clues.map((cl) => ({ location: cl.location, text: cl.text }));
+  if (checklists.length !== state.players.length) checklists = state.players.map(() => ({}));
+  scene = null;
+  syncFigures();
+  snapFigures();
+  view.zoom = baseZoom;
+  centerCamera(true);
+  updateReachable();
+  renderHud();
+  await turnBanner(state.current);
+}
+
+async function applyRemote(next: GameState, events: GameEvent[]) {
+  if (!state) return;
+  busy = true;
+  const prev = state;
+  state = next;
+  try {
+    await playEvents(events, prev);
+  } finally {
+    busy = false;
+  }
+  updateReachable();
+  renderHud();
+  if (state.phase.kind === 'solve' && !waiting()) {
+    const answers = await showSolveForm();
+    queued = { type: 'solve', answers };
+  }
+  if (queued) {
+    const a = queued;
+    queued = null;
+    online?.send({ type: 'action', action: a });
+  }
+}
+
+let lastConnected: boolean[] = [];
+function noteDropouts(now: boolean[]) {
+  if (state && online) {
+    now.forEach((up, i) => {
+      if (i === online!.seat || lastConnected[i] === undefined || lastConnected[i] === up) return;
+      const p = state!.players[i];
+      if (p && p.controller === 'human') notice(up ? `${p.name} is back.` : `${p.name} lost the connection; the computer plays for them.`);
+    });
+  }
+  lastConnected = now;
+}
+
 // ---------------------------------------------------------------- input & loop
 
 const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
@@ -1387,7 +1534,7 @@ document.addEventListener('keydown', (ev) => {
     toggleNotebook();
     return;
   }
-  if ((ev.key === 'k' || ev.key === 'K') && state && current().code && (document.querySelector('.overlay.codecard') || !document.querySelector('.overlay:not(.scene)'))) {
+  if ((ev.key === 'k' || ev.key === 'K') && state && state.players[viewer()]!.code && (document.querySelector('.overlay.codecard') || !document.querySelector('.overlay:not(.scene)'))) {
     toggleCodeCard();
     return;
   }
@@ -1423,7 +1570,7 @@ document.addEventListener('keydown', (ev) => {
     refreshSettings();
     return;
   }
-  if (!state || busy || aiTurn() || document.querySelector('.overlay')) return;
+  if (!state || busy || waiting() || document.querySelector('.overlay')) return;
   const dir = KEY_DIR[ev.key];
   if (dir) {
     ev.preventDefault();

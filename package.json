@@ -10,7 +10,8 @@
     "build": "npm run build -w @bakerstreet/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/client --noEmit && tsc -p packages/server --noEmit"
+    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/client --noEmit && tsc -p packages/server --noEmit",
+    "dev:server": "npm run build -w @bakerstreet/server && PORT=3005 HOST=127.0.0.1 node packages/server/dist/server.js"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
