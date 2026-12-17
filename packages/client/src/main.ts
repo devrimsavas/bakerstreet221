@@ -1083,6 +1083,10 @@ function askSound(): Promise<void> {
 function showTitle() {
   const o = overlay('setup title');
   o.style.backgroundImage = `url(${TITLE_URL})`;
+  // Title drawn as text rather than baked into the picture, so it stays crisp.
+  const logo = el('div', 'title-logo');
+  logo.append(el('span', 'num', '221B'), el('span', 'street', 'Baker Street'));
+  o.appendChild(logo);
   const menu = el('div', 'title-menu');
   const save = loadSave();
   const start = el('button', 'start', save ? 'New game' : 'Start');
