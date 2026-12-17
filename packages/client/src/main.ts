@@ -16,6 +16,7 @@ import {
   type GameState,
   type LocationId,
 } from '@bakerstreet/engine';
+import { startTitleFx } from './titlefx';
 import { CHARACTERS, interiorUrl, loadAssets, portraitUrl, TITLE_URL, type Assets } from './assets';
 import '@fontsource/im-fell-english/400.css';
 import '@fontsource/im-fell-english/400-italic.css';
@@ -1083,6 +1084,7 @@ function askSound(): Promise<void> {
 function showTitle() {
   const o = overlay('setup title');
   o.style.backgroundImage = `url(${TITLE_URL})`;
+  startTitleFx(o);
   // Title drawn as text rather than baked into the picture, so it stays crisp.
   const logo = el('div', 'title-logo');
   logo.append(el('span', 'num', '221B'), el('span', 'street', 'Baker Street'));

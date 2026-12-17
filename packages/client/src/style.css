@@ -249,6 +249,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .sound-q { font-family: var(--serif); color: #e8dcc0; font-size: 28px; margin: 0 0 24px; }
 .sound-row { display: flex; gap: 18px; justify-content: center; }
 .start.ghost { background: transparent; color: var(--gold); border: 2px solid var(--gold); box-shadow: none; }
+.title-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .title-logo {
   position: absolute; left: 4vw; bottom: 6vh;
   display: flex; flex-direction: column; line-height: 0.95;
