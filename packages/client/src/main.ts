@@ -748,7 +748,8 @@ function renderHud() {
   renderCoach();
   document.getElementById('hud')?.remove();
   if (!state) return;
-  const p = current();
+  // Online the panel always shows your own detective; whose turn it is is written beside it.
+  const p = online ? state.players[online.seat]! : current();
   const hud = el('div', '');
   hud.id = 'hud';
   const img = el('img', 'portrait');
@@ -763,7 +764,8 @@ function renderHud() {
       : ph.kind === 'roll'
         ? 'Roll the die'
         : '';
-  who.append(el('div', 'status', status));
+  const turnOf = current();
+  who.append(el('div', 'status', online && waiting() && ph.kind !== 'over' ? `${turnOf.name}\u2019s turn` : status));
 
   const die = lastRoll !== null && ph.kind !== 'roll' ? dieFace(lastRoll, 'die-face hud') : el('div', 'die-face hud blank');
 
@@ -782,7 +784,7 @@ function renderHud() {
     b.onclick = () => void doAction(a);
     buttons.appendChild(b);
   };
-  if (waiting()) buttons.appendChild(el('div', 'thinking', online ? `${p.name} is playing\u2026` : `${p.name} is thinking\u2026`));
+  if (waiting()) buttons.appendChild(el('div', 'thinking', online ? `${turnOf.name} (${NAMES[turnOf.character]}) is playing\u2026` : `${p.name} is thinking\u2026`));
   else if (legal.includes('roll')) add('Roll  [Space]', { type: 'roll' });
   if (!waiting() && legal.includes('endMove')) add('End move  [Enter]', { type: 'endMove' });
   if (!waiting() && legal.includes('enterTunnel')) add('Enter tunnel  [T]', { type: 'enterTunnel' });

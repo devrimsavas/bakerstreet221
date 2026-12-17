@@ -390,9 +390,15 @@ export class Lobby {
         const room = this.rooms.get(String(msg.code ?? '').trim().toUpperCase());
         if (!room) return peer.send({ type: 'error', message: 'No room with that code.' });
         if (room.started) return peer.send({ type: 'error', message: 'That case has already started.' });
-        const seat = room.seatPerson(peer, name);
+        const seat = room.seatPerson(peer, name, CHARACTERS.includes(msg.character as CharacterId) ? msg.character : undefined);
         if (seat < 0) return peer.send({ type: 'error', message: 'That table is full.' });
         this.welcome(peer, room, seat);
+        return;
+      }
+      case 'peek': {
+        const code = String(msg.code ?? '').trim().toUpperCase();
+        const room = this.rooms.get(code);
+        peer.send({ type: 'peek', code, room: room ? room.view() : null });
         return;
       }
       case 'rejoin': {

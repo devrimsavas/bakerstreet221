@@ -371,3 +371,5 @@ body.fx-ega #world { image-rendering: pixelated; }
 .setup.online .char { font-size: 16px; padding: 6px 4px; }
 .setup.online .char img { width: min(120px, 100%); }
 .setup.online .setup-box h1 { font-size: clamp(30px, 5.5vh, 50px); }
+.setup.online .char.taken { opacity: 0.35; cursor: not-allowed; }
+.setup.online .char.taken .seat { color: #e8a080; }

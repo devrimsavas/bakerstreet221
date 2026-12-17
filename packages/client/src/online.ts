@@ -187,20 +187,38 @@ export function showOnlineMenu(hooks: LobbyHooks) {
   nameRow.appendChild(name);
 
   let character: CharacterId = 'holmes';
+  /** The room behind the typed code, once looked up: taken detectives cannot be picked. */
+  let preview: RoomView | null = null;
   const grid = el('div', 'chars');
-  const cards: HTMLButtonElement[] = [];
+  const cards: { c: CharacterId; card: HTMLButtonElement; tag: HTMLSpanElement }[] = [];
+  const takenBy = (c: CharacterId) => preview?.seats.find((s) => s.character === c && s.kind === 'human')?.name;
+  const renderCards = () => {
+    if (takenBy(character)) {
+      const free = CHARACTERS.find((c) => !takenBy(c));
+      if (free) character = free;
+    }
+    for (const { c, card, tag } of cards) {
+      const owner = takenBy(c);
+      card.disabled = !!owner;
+      card.className = owner ? 'char taken' : c === character ? 'char on seat-human' : 'char';
+      tag.textContent = owner ? `Taken by ${owner}` : '';
+    }
+  };
   for (const c of CHARACTERS) {
-    const card = el('button', c === character ? 'char on seat-human' : 'char');
+    const card = el('button', 'char');
     const img = el('img', '');
     img.src = hooks.portraitUrl(c);
-    card.append(img, el('span', '', hooks.names[c]));
+    const tag = el('span', 'seat', '');
+    card.append(img, el('span', '', hooks.names[c]), tag);
     card.onclick = () => {
+      if (takenBy(c)) return;
       character = c;
-      cards.forEach((k, i) => (k.className = CHARACTERS[i] === c ? 'char on seat-human' : 'char'));
+      renderCards();
     };
-    cards.push(card);
+    cards.push({ c, card, tag });
     grid.appendChild(card);
   }
+  renderCards();
 
   const status = el('p', 'online-status', '');
   const create = el('button', 'start', 'Create a room');
@@ -209,10 +227,48 @@ export function showOnlineMenu(hooks: LobbyHooks) {
   const code = el('input', 'online-input code');
   code.maxLength = 4;
   code.placeholder = 'ABCD';
-  code.oninput = () => (code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   const join = el('button', 'start ghost', 'Join');
   codeRow.append(code, join);
   const back = el('button', 'start ghost', 'Back');
+
+  // One connection for the whole screen: used to look up a room and then to create or join.
+  let client: OnlineClient | null = null;
+  let stopListening = () => {};
+  const connection = async (): Promise<OnlineClient> => {
+    if (client) return client;
+    const c = new OnlineClient();
+    await c.connect();
+    client = c;
+    stopListening = c.on((m) => {
+      if (m.type === 'peek' && m.code === code.value) {
+        preview = m.room;
+        status.textContent = !m.room ? 'No room with that code.' : m.room.started ? 'That case has already started.' : '';
+        renderCards();
+      }
+      if (m.type === 'error') {
+        status.textContent = m.message;
+        create.disabled = join.disabled = false;
+      }
+      if (m.type === 'welcome') {
+        stopListening();
+        o.remove();
+        showLobby(c, hooks);
+      }
+    });
+    return c;
+  };
+
+  code.oninput = () => {
+    code.value = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    preview = null;
+    status.textContent = '';
+    renderCards();
+    if (code.value.length === 4) {
+      connection()
+        .then((c) => c.send({ type: 'peek', code: code.value }))
+        .catch(() => (status.textContent = 'Could not reach the game server. Please try again later.'));
+    }
+  };
 
   const go = async (msg: (n: string) => ClientMessage) => {
     hooks.click();
@@ -225,41 +281,31 @@ export function showOnlineMenu(hooks: LobbyHooks) {
     try { localStorage.setItem(NAME_KEY, n); } catch { /* ignore */ }
     status.textContent = 'Connecting\u2026';
     create.disabled = join.disabled = true;
-    const client = new OnlineClient();
     try {
-      await client.connect();
+      (await connection()).send(msg(n));
     } catch {
       status.textContent = 'Could not reach the game server. Please try again later.';
       create.disabled = join.disabled = false;
-      return;
     }
-    const off = client.on((m) => {
-      if (m.type === 'error') {
-        status.textContent = m.message;
-        create.disabled = join.disabled = false;
-        off();
-        client.close();
-      }
-      if (m.type === 'welcome') {
-        off();
-        o.remove();
-        showLobby(client, hooks);
-      }
-    });
-    client.send(msg(n));
   };
-  create.onclick = () => void go((n) => ({ type: 'create', name: n, character }));
+  create.onclick = () => {
+    preview = null;
+    renderCards();
+    void go((n) => ({ type: 'create', name: n, character }));
+  };
   join.onclick = () => {
     if (code.value.length !== 4) {
       status.textContent = 'A room code has four letters.';
       code.focus();
       return;
     }
-    void go((n) => ({ type: 'join', code: code.value, name: n }));
+    void go((n) => ({ type: 'join', code: code.value, name: n, character }));
   };
   code.onkeydown = (ev) => { if (ev.key === 'Enter') join.click(); };
   back.onclick = () => {
     hooks.click();
+    stopListening();
+    client?.close();
     o.remove();
     hooks.back();
   };

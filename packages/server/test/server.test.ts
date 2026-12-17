@@ -223,3 +223,28 @@ describe('online rooms', () => {
     expect(c.errors).toContain('No room with that code.');
   });
 });
+
+describe('choosing a detective', () => {
+  it('shows who sits where before joining, and seats a guest in the detective they picked', async () => {
+    server = await startServer({ port: 0, timings: FAST });
+    const a = new TestClient(server.port);
+    const b = new TestClient(server.port);
+    clients.push(a, b);
+    await Promise.all([a.open(), b.open()]);
+    a.send({ type: 'create', name: 'Alice', character: 'holmes' });
+    await a.waitFor('welcome');
+    b.send({ type: 'peek', code: a.code });
+    const peek = await b.waitFor('peek');
+    expect(peek.room?.seats.map((s) => s.kind)).toEqual(['human', 'bot', 'bot', 'bot']);
+    // Asking for a detective that is taken gives a free one instead of a second Holmes.
+    b.send({ type: 'join', code: a.code, name: 'Bob', character: 'holmes' });
+    await b.waitFor('welcome');
+    expect(b.seat).not.toBe(0);
+    const c = new TestClient(server.port);
+    clients.push(c);
+    await c.open();
+    c.send({ type: 'join', code: a.code, name: 'Cleo', character: 'adler' });
+    await c.waitFor('welcome');
+    expect(c.seat).toBe(3);
+  });
+});

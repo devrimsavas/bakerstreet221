@@ -54,7 +54,9 @@ export interface ClueText {
 
 export type ClientMessage =
   | { type: 'create'; name: string; character: CharacterId }
-  | { type: 'join'; code: string; name: string }
+  | { type: 'join'; code: string; name: string; character?: CharacterId }
+  /** Look at a room before joining it, to see which detectives are free. */
+  | { type: 'peek'; code: string }
   | { type: 'rejoin'; code: string; token: string }
   | { type: 'switchSeat'; character: CharacterId }
   | { type: 'configure'; config: Partial<RoomConfig> }
@@ -66,6 +68,8 @@ export type ServerMessage =
   /** Sent once after create, join or rejoin. Keep `token` to rejoin after a dropped connection. */
   | { type: 'welcome'; code: string; seat: number; token: string }
   | { type: 'room'; room: RoomView }
+  /** Answer to `peek`: the room as it is now, or null if there is no such room. */
+  | { type: 'peek'; code: string; room: RoomView | null }
   /** The case is starting (or the player rejoined a running case). */
   | { type: 'started'; case: PublicCase; state: PublicState; clues: ClueText[] }
   /** The game moved on. `events` are for animation; `state` is the truth after them. */
