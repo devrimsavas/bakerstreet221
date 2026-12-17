@@ -1526,6 +1526,9 @@ function noteDropouts(now: boolean[]) {
 const KEY_DIR: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 document.addEventListener('keydown', (ev) => {
+  // Typing a name or a room code must not trigger the game's single-key shortcuts.
+  const t = ev.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (state && (ev.key === 'm' || ev.key === 'M') && !busy && (document.querySelector('.overlay.streetmap') || !document.querySelector('.overlay'))) {
     toggleOverview();
     return;
