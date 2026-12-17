@@ -93,8 +93,16 @@ button.ghost { background: transparent; color: var(--gold); border-color: var(--
   padding: 16px 8vw 22px;
   min-height: 26vh;
   font-size: clamp(20px, 2.8vh, 30px);
-  background: linear-gradient(180deg, #2e1d10, #140c06);
-  box-shadow: 0 1px 0 var(--gold) inset;
+  /* Dark walnut panelling with a brass rail, instead of a flat gradient. */
+  background:
+    linear-gradient(180deg, rgba(20, 12, 6, 0.25), rgba(10, 6, 3, 0.6)),
+    url('./wood_panel.png') repeat;
+  background-size: auto, 768px 256px;
+  box-shadow:
+    0 2px 0 #c9a45a inset,
+    0 4px 0 #5a3d1a inset,
+    0 18px 30px -12px rgba(0, 0, 0, 0.7) inset,
+    0 -18px 30px -16px rgba(0, 0, 0, 0.6) inset;
 }
 .scene-panel h2 {
   margin: 0 0 10px; text-align: center; font-family: var(--caps); font-weight: normal;
