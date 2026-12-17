@@ -96,12 +96,15 @@ export class OnlineClient {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(msg));
   }
 
-  close() {
+  /** Closes the connection. With `keepSession`, the seat can be reclaimed later from the title screen. */
+  close(keepSession = false) {
     this.closedByUs = true;
     window.clearTimeout(this.retryTimer);
     this.send({ type: 'leave' });
     this.ws?.close();
-    try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+    if (!keepSession) {
+      try { sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -149,7 +152,7 @@ export interface LobbyHooks {
   portraitUrl(c: CharacterId): string;
   caseTitle(id: string): string;
   /** Opens the casebook and resolves with the chosen case id. */
-  chooseCase(): Promise<string>;
+  chooseCase(): Promise<string | null>;
   /** Called once when the host starts the case; the game screen takes over from here. */
   onStart(client: OnlineClient, first: Extract<ServerMessage, { type: 'started' }>): void;
   back(): void;
@@ -360,7 +363,7 @@ function showLobby(client: OnlineClient, hooks: LobbyHooks) {
       const pick = el('button', 'diff', 'Choose\u2026');
       pick.onclick = () => {
         hooks.click();
-        void hooks.chooseCase().then((id) => client.send({ type: 'configure', config: { caseId: id } }));
+        void hooks.chooseCase().then((id) => { if (id) client.send({ type: 'configure', config: { caseId: id } }); });
       };
       caseRow.appendChild(pick);
     }

@@ -635,24 +635,22 @@ view.night = night;
 
 let refreshSettings = () => {};
 
-/** Asks before abandoning the case in play; yes clears the saved game and returns to the title. */
-function confirmNewGame() {
+/** A yes/no question on paper; Y and N answer it from the keyboard. */
+function confirmDialog(title: string, text: string, yesLabel: string, noLabel: string, onYes: () => void) {
   if (document.querySelector('.overlay.confirm')) return;
   const o = overlay('paper-screen confirm');
   const box = el('div', 'paper confirm-box');
-  box.append(el('h1', '', 'Start a new game?'), el('p', 'story', 'This case will be abandoned and its saved game deleted. Are you sure?'));
+  box.append(el('h1', '', title), el('p', 'story', text));
   const row = el('div', 'confirm-row');
-  const yes = el('button', 'start', 'Yes, new game  [Y]');
-  const no = el('button', 'start ghost', 'No, keep playing  [N]');
+  const yes = el('button', 'start', `${yesLabel}  [Y]`);
+  const no = el('button', 'start ghost', `${noLabel}  [N]`);
   row.append(yes, no);
   box.appendChild(row);
   o.appendChild(box);
   const done = (sure: boolean) => {
     document.removeEventListener('keydown', onKey, true);
     o.remove();
-    if (!sure) return;
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
-    location.reload();
+    if (sure) onYes();
   };
   // Captured first, so Y and N here do not also reach the game's own keys.
   const onKey = (ev: KeyboardEvent) => {
@@ -662,6 +660,42 @@ function confirmNewGame() {
   yes.onclick = () => done(true);
   no.onclick = () => done(false);
   document.addEventListener('keydown', onKey, true);
+}
+
+/** Asks before abandoning the case in play; yes clears the saved game and returns to the title. */
+function confirmNewGame() {
+  confirmDialog('Start a new game?', 'This case will be abandoned and its saved game deleted. Are you sure?', 'Yes, new game', 'No, keep playing', () => {
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+    location.reload();
+  });
+}
+
+/** Back to the title screen. A solo game is kept for Continue; online, the computer takes over your seat. */
+function confirmMainMenu() {
+  if (online) {
+    confirmDialog(
+      'Leave the online game?',
+      'A computer detective will play your seat for the others. You can come back with \u201cReturn to online game\u201d while this tab stays open.',
+      'Yes, leave',
+      'No, keep playing',
+      () => {
+        // The seat stays reserved on the server, so Return to online game can reclaim it.
+        online?.close(true);
+        location.reload();
+      },
+    );
+    return;
+  }
+  confirmDialog(
+    'Back to the main menu?',
+    tutorial ? 'The tutorial will end here.' : 'Your game is saved. Choose Continue on the title screen to carry on later.',
+    'Yes, main menu',
+    'No, keep playing',
+    () => {
+      if (!tutorial) saveGame();
+      location.reload();
+    },
+  );
 }
 
 function toggleSettings() {
@@ -713,9 +747,14 @@ function toggleSettings() {
   close.onclick = toggleSettings;
   const foot = el('div', 'settings-foot');
   if (state) {
-    const quit = el('button', 'start ghost', 'New game');
-    quit.onclick = confirmNewGame;
-    foot.appendChild(quit);
+    const menu = el('button', 'start ghost', online ? 'Leave game' : 'Main menu');
+    menu.onclick = () => { toggleSettings(); confirmMainMenu(); };
+    foot.appendChild(menu);
+    if (!online) {
+      const quit = el('button', 'start ghost', 'New game');
+      quit.onclick = () => { toggleSettings(); confirmNewGame(); };
+      foot.appendChild(quit);
+    }
   }
   foot.appendChild(close);
   box.appendChild(foot);
@@ -815,7 +854,7 @@ function renderHud() {
 
 const BOOK_NAMES: Record<number, string> = { 1: 'Casebook One', 2: 'Casebook Two' };
 
-function chooseCase(): Promise<Case> {
+function chooseCase(): Promise<Case | null> {
   return new Promise((resolve) => {
     const o = overlay('paper-screen');
     const box = el('div', 'paper wide');
@@ -878,7 +917,13 @@ function chooseCase(): Promise<Case> {
     };
     document.addEventListener('keydown', onKey);
     render();
-    box.append(el('h1', '', 'Case Selection'), tabs, list, el('p', 'hint', 'Click a case or type its number. Tab switches casebook.'));
+    const back = el('button', 'start ghost', 'Back');
+    back.onclick = () => {
+      o.remove();
+      document.removeEventListener('keydown', onKey);
+      resolve(null);
+    };
+    box.append(el('h1', '', 'Case Selection'), tabs, list, el('p', 'hint', 'Click a case or type its number. Tab switches casebook.'), back);
     o.appendChild(box);
   });
 }
@@ -1403,6 +1448,10 @@ function showSetup() {
       controller: seats[c] === 'ai' ? ('ai' as const) : ('human' as const),
     }));
     void chooseCase().then(async (c) => {
+      if (!c) {
+        showSetup();
+        return;
+      }
       activeCase = c;
       caseMin = validateCase(c).minLocations;
       planner = new AiPlanner(c, Math.random);
@@ -1421,7 +1470,13 @@ function showSetup() {
     });
   };
   refresh();
-  box.append(grid, diffRow, blurb, speedRow, codeRow, startBtn);
+  const back = el('button', 'start ghost', 'Back');
+  back.onclick = () => {
+    sfx.click();
+    o.remove();
+    showTitle();
+  };
+  box.append(grid, diffRow, blurb, speedRow, codeRow, startBtn, back);
   o.appendChild(box);
 }
 
@@ -1437,7 +1492,7 @@ function openOnline() {
       const c = CASES.find((x) => x.id === id);
       return c ? `${BOOK_NAMES[c.book] ?? ''} ${c.number}: ${c.title}` : id;
     },
-    chooseCase: () => chooseCase().then((c) => c.id),
+    chooseCase: () => chooseCase().then((c) => c?.id ?? null),
     onStart: (client, first) => void startOnline(client, first),
     back: showTitle,
     click: () => sfx.click(),
