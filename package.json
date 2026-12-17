@@ -10,7 +10,7 @@
     "build": "npm run build -w @bakerstreet/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/client --noEmit"
+    "typecheck": "tsc -p packages/engine --noEmit && tsc -p packages/client --noEmit && tsc -p packages/server --noEmit"
   },
   "devDependencies": {
     "typescript": "^5.6.3",
